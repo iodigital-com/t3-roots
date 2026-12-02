@@ -86,6 +86,7 @@ import {
   makeProviderFailure,
 } from "@t3tools/provider-core/server/failure";
 import * as RunExecutionService from "./RunExecutionService.ts";
+import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import {
@@ -436,6 +437,7 @@ export const layer: Layer.Layer<
     const restoreMissingWorktree = yield* makeRestoreMissingWorktree;
     const worktreeRestore = yield* ThreadWorktreeRestore;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
+    const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
 
     // Build draining callbacks outside startup scope so they cannot retain full thread history.
     const makeRunControls = (input: {
@@ -2838,16 +2840,18 @@ export const layer: Layer.Layer<
             ),
             Effect.map((started) => (started === CUT_TURN_SETTLED ? undefined : started)),
           );
-          const providerTurn = yield* cwd === undefined
-            ? startSettled
-            : withTurnStartReservation(
-                fileSystem,
-                path,
-                path.resolve(cwd),
-                thread.worktreePath === null
-                  ? startSettled
-                  : withWorkspaceLease(path.resolve(thread.worktreePath), startSettled),
-              );
+          const providerTurn = yield* threadCommands.awaitStartAdmission(
+            cwd === undefined
+              ? startSettled
+              : withTurnStartReservation(
+                  fileSystem,
+                  path,
+                  path.resolve(cwd),
+                  thread.worktreePath === null
+                    ? startSettled
+                    : withWorkspaceLease(path.resolve(thread.worktreePath), startSettled),
+                ),
+          );
           if (providerTurn !== undefined && "worktreeSetup" in providerTurn) {
             yield* providerTurn.worktreeSetup;
           } else if (providerTurn !== undefined) {
@@ -2941,4 +2945,4 @@ export const layer: Layer.Layer<
       ),
     });
   }),
-);
+).pipe(Layer.provide(ThreadCommandExecutor.layer));
