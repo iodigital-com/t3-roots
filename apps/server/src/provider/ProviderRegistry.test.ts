@@ -163,7 +163,10 @@ const layerBackgroundPolicyAlwaysRun = Layer.mock(BackgroundPolicy.BackgroundPol
   shouldRunOpportunisticWork: Effect.succeed(true),
 });
 
-const makeWorkspaceRescanHarness = Effect.gen(function* () {
+const makeWorkspaceRescanHarnessWithModels = Effect.fnUntraced(function* (
+  models: ServerProvider["models"],
+  modelAllowlist?: ProviderInstance["modelAllowlist"],
+) {
   const instanceId = ProviderInstanceId.make("claude");
   const driver = ProviderDriverKind.make("claudeCode");
   const provider = {
@@ -175,7 +178,7 @@ const makeWorkspaceRescanHarness = Effect.gen(function* () {
     auth: { status: "authenticated" },
     checkedAt: "1970-01-01T00:00:00.000Z",
     version: "1.0.0",
-    models: [],
+    models,
     slashCommands: [],
     skills: [],
   } as const satisfies ServerProvider;
@@ -192,6 +195,7 @@ const makeWorkspaceRescanHarness = Effect.gen(function* () {
       continuationIdentity: { driverKind: driver, continuationKey: "claude:rescan-test" },
       displayName: undefined,
       enabled: true,
+      modelAllowlist,
       snapshot: {
         resolveMaintenance: () =>
           Effect.succeed(
@@ -295,6 +299,8 @@ const makeWorkspaceRescanHarness = Effect.gen(function* () {
     rescannedAtOf,
   };
 });
+
+const makeWorkspaceRescanHarness = makeWorkspaceRescanHarnessWithModels([]);
 
 function selectDescriptor(
   id: string,
@@ -1045,26 +1051,15 @@ it.layer(
       "advertises the allowlist on reads and refreshes without losing the held catalog",
       () =>
         Effect.gen(function* () {
-          const h = yield* makeWorkspaceRescanHarness;
           const models = [
             { slug: "allowed", name: "Allowed", isCustom: false, capabilities: null },
             { slug: "blocked", name: "Blocked", isCustom: true, capabilities: null },
           ];
-          const original = h.first.instance;
-          const provider = { ...(yield* original.snapshot.getSnapshot), models };
-          const instance = {
-            ...original,
-            modelAllowlist: ["allowed"],
-            snapshot: {
-              ...original.snapshot,
-              getSnapshot: Effect.succeed(provider),
-              refresh: Effect.succeed(provider),
-            },
-          };
-          yield* Ref.set(h.instances, [instance]);
+          const h = yield* makeWorkspaceRescanHarnessWithModels(models, ["allowed"]);
+          const { instance } = h.first;
+          expect((yield* h.registry.getProviders)[0]?.models).toEqual([models[0]]);
           const refreshed = yield* h.registry.refreshInstance(instance.instanceId);
           expect(refreshed[0]?.models).toEqual([models[0]]);
-          expect((yield* h.registry.getProviders)[0]?.models).toEqual([models[0]]);
           yield* Ref.set(h.instances, [{ ...instance, modelAllowlist: [] }]);
           expect((yield* h.registry.getProviders)[0]?.models).toEqual(models);
         }).pipe(Effect.provide(layerUnusedMutator)),
