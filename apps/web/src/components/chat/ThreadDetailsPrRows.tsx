@@ -112,12 +112,13 @@ function ThreadDetailsPrRows({
             },
           });
   const currentRow = <ThreadDetailsPrRow {...row} onStopWatching={stopWatching(currentLink)} />;
-  const rest =
-    currentLink === null
-      ? []
-      : pullRequestListLines(resolveThreadPullRequestChains(links))
-          .map((line) => line.link)
-          .filter((link) => threadPullRequestKeyOf(link) !== threadPullRequestKeyOf(currentLink));
+  const rest = pullRequestListLines(resolveThreadPullRequestChains(links))
+    .map((line) => line.link)
+    .filter(
+      (link) =>
+        currentLink === null ||
+        threadPullRequestKeyOf(link) !== threadPullRequestKeyOf(currentLink),
+    );
   if (rest.length === 0) return currentRow;
 
   return (
@@ -175,9 +176,7 @@ export function ThreadDetailsThreadPrRows({
   const { currentLink, pr, number, url } = displayed;
   const projects = useProjects();
   const parsed =
-    currentLink === null
-      ? undefined
-      : sourceControlClients.parseChangeRequestUrl(currentLink.url)?.link;
+    url === undefined ? undefined : sourceControlClients.parseChangeRequestUrl(url)?.link;
   // Merge settings belong to the project holding the linked repository, the thread's own first.
   const rowProject =
     parsed === undefined || (project !== null && findProjectForChangeRequest([project], parsed))
@@ -197,7 +196,7 @@ export function ThreadDetailsThreadPrRows({
       environmentId={threadRef.environmentId}
       pr={pr}
       number={number}
-      reference={currentLink}
+      reference={currentLink ?? parsed ?? null}
       status={displayed.status}
       project={rowProject}
       label={`#${number}${pr?.title.trim() ? `: ${pr.title}` : ""}`}

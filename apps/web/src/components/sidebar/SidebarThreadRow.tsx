@@ -121,6 +121,7 @@ import {
   ThreadPullRequestsMiniList,
   ThreadWorktreeIndicator,
   prStatusIndicator,
+  resolveDisplayedThreadPr,
   terminalStatusFromRunningIds,
   type TerminalStatusIndicator,
   useLinkedThreadPullRequest,
@@ -851,11 +852,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     thread.linkedPullRequest,
     leaseLiveStatus,
     thread.pullRequests,
-    thread.branchPullRequest,
+    gitCwd === null ? thread.branchPullRequest : undefined,
     thread.projectId,
   );
   const branchTarget =
-    leaseLiveStatus && (thread.branch != null || thread.worktreePath !== null) && gitCwd !== null
+    leaseLiveStatus && gitCwd !== null
       ? { environmentId: thread.environmentId, cwd: gitCwd }
       : null;
   const gitStatus = useEnvironmentQuery(
@@ -867,12 +868,29 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         }),
   );
   useAtomMount(vcsBranchRevalidation(branchTarget));
+  const prGitStatus = useEnvironmentQuery(
+    branchTarget === null
+      ? null
+      : vcsEnvironment.status({
+          environmentId: branchTarget.environmentId,
+          input: { cwd: branchTarget.cwd },
+        }),
+  );
   const visibleGitStatus = useRetainedValue(
     JSON.stringify([thread.environmentId, gitCwd]),
     gitStatus.data,
   );
   const checkoutThread = withoutRemovedCheckout(thread, visibleGitStatus, props.project);
-  const pr = linkedPullRequestStatus?.pr ?? null;
+  const visiblePrGitStatus = useRetainedValue(
+    JSON.stringify([thread.environmentId, gitCwd]),
+    prGitStatus.data,
+  );
+  const branchPr = resolveDisplayedThreadPr({
+    threadBranch: visibleGitStatus?.refName ?? null,
+    gitStatus: visiblePrGitStatus,
+    pullRequests: thread.pullRequests,
+  });
+  const pr = branchPr ?? linkedPullRequestStatus?.pr ?? null;
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(thread.environmentId);
   const currentLinkedPr = supportsMultiplePullRequests
     ? resolveThreadCurrentPullRequestLink(thread.pullRequests)
@@ -975,7 +993,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     activeThreadBranch: thread.branch,
     currentGitBranch: visibleGitStatus?.refName ?? null,
   });
-  const prStatus = prStatusIndicator(pr, linkedPullRequestStatus?.sourceControlProvider, messages);
+  const prStatus = prStatusIndicator(
+    pr,
+    branchPr
+      ? visiblePrGitStatus?.sourceControlProvider
+      : linkedPullRequestStatus?.sourceControlProvider,
+    messages,
+  );
 
   const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
   const providerEntry = props.providerEntryByInstanceId.get(modelInstanceId) ?? null;
@@ -1123,10 +1147,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   if (snoozeMenuOpenRaw && !showSnoozeButton) setSnoozeMenuOpen(false);
   const snoozeMenuOpen = snoozeMenuOpenRaw && showSnoozeButton;
   const jumpHintLabel = snoozeMenuOpen ? null : props.jumpLabel;
-  const handlePrClick = (event: ReactMouseEvent<HTMLElement>, targetUrl?: string) => {
+  const handlePrClick = (
+    event: ReactMouseEvent<HTMLElement>,
+    targetUrl?: string,
+    fromList = false,
+  ) => {
     const url = targetUrl ?? pr?.url ?? currentLinkedPr?.url;
     if (!url) return;
-    const showInRightPanel = targetUrl !== undefined || readOpensPullRequestsInRightPanel();
+    const showInRightPanel = fromList || readOpensPullRequestsInRightPanel();
     const openedInRightPanel = openPrLink(event, url, showInRightPanel ? threadRef : undefined);
     if (openedInRightPanel && showInRightPanel && !props.isRouteThread) {
       onThreadActivate(threadRef);
