@@ -76,8 +76,6 @@
   "bec9cd92b8557fb9": "Configurar Acessibilidade",
   "b4083a48aa3b4572": "Configurar Acesso Total ao Disco",
   "399c67c8d01fcfa7": "Fechar o assistente de permissões",
-  "66f4021184b218f3": "↑ Arraste o T3 Code para a lista acima",
-  "0ba0dfc92fae4ea6": "Arraste o T3 Code para os Ajustes do Sistema ou clique para mostrar no Finder",
   "8930286b4c6e67d8": "Nenhuma autoridade confiável emitiu este certificado.",
   "fafa28a9a0c86ad8": "Este certificado não é para este endereço.",
   "534feb3050ddeb82": "Este certificado expirou ou ainda não é válido.",
@@ -190,5 +188,11 @@
   "699e785bd8e7ccee": "Copiar endereço de e-mail",
   "7b82ecc522028dbb": "Copiar imagem",
   "a99041bf11de0677": "Configuração do desktop",
-  "4188ef53a7b02ef1": "Imagens"
+  "4188ef53a7b02ef1": "Imagens",
+  "50b0934ec6b10829": ["↑ Arraste o ", ["appName"], " para a lista acima"],
+  "ea9fe067437bddfb": [
+    "Arraste o ",
+    ["appName"],
+    " para os Ajustes do Sistema ou clique para mostrar no Finder"
+  ]
 }

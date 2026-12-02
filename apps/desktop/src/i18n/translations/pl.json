@@ -76,8 +76,6 @@
   "bec9cd92b8557fb9": "Skonfiguruj dostępność",
   "b4083a48aa3b4572": "Skonfiguruj pełny dostęp do dysku",
   "399c67c8d01fcfa7": "Zamknij pomocnika uprawnień",
-  "66f4021184b218f3": "↑ Przeciągnij T3 Code na powyższą listę",
-  "0ba0dfc92fae4ea6": "Przeciągnij T3 Code do Ustawień systemowych albo kliknij, aby pokazać go w Finderze",
   "8930286b4c6e67d8": "Tego certyfikatu nie wydał żaden zaufany urząd.",
   "fafa28a9a0c86ad8": "Ten certyfikat nie jest przeznaczony dla tego adresu.",
   "534feb3050ddeb82": "Ten certyfikat wygasł albo jeszcze nie obowiązuje.",
@@ -187,5 +185,11 @@
   "699e785bd8e7ccee": "Kopiuj adres e-mail",
   "7b82ecc522028dbb": "Kopiuj obraz",
   "a99041bf11de0677": "Konfiguracja pulpitu",
-  "4188ef53a7b02ef1": "Obrazy"
+  "4188ef53a7b02ef1": "Obrazy",
+  "50b0934ec6b10829": ["↑ Przeciągnij ", ["appName"], " na powyższą listę"],
+  "ea9fe067437bddfb": [
+    "Przeciągnij ",
+    ["appName"],
+    " do Ustawień systemowych albo kliknij, aby pokazać go w Finderze"
+  ]
 }

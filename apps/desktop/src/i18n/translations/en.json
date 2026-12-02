@@ -76,8 +76,6 @@
   "bec9cd92b8557fb9": "Set up Accessibility",
   "b4083a48aa3b4572": "Set up Full Disk Access",
   "399c67c8d01fcfa7": "Close permission helper",
-  "66f4021184b218f3": "↑ Drag T3 Code into the list above",
-  "0ba0dfc92fae4ea6": "Drag T3 Code to System Settings, or click to reveal in Finder",
   "8930286b4c6e67d8": "No trusted authority issued this certificate.",
   "fafa28a9a0c86ad8": "This certificate is not for this address.",
   "534feb3050ddeb82": "This certificate has expired or is not valid yet.",
@@ -187,5 +185,7 @@
   "699e785bd8e7ccee": "Copy Email Address",
   "7b82ecc522028dbb": "Copy Image",
   "a99041bf11de0677": "Desktop config",
-  "4188ef53a7b02ef1": "Images"
+  "4188ef53a7b02ef1": "Images",
+  "50b0934ec6b10829": ["↑ Drag ", ["appName"], " into the list above"],
+  "ea9fe067437bddfb": ["Drag ", ["appName"], " to System Settings, or click to reveal in Finder"]
 }

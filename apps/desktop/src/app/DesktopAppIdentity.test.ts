@@ -177,6 +177,33 @@ describe("DesktopAppIdentity", () => {
   );
 
   it.effect.each([
+    "0.1.10-roots.8",
+    "0.1.14-nightly.20261202.5597-roots.1",
+    "0.1.14-preview.20261202.1-roots.1",
+  ])(
+    "uses T3 Roots in the native app and About panel without moving user data (%s)",
+    (appVersion) => {
+      const calls: ElectronAppCalls = { setAboutPanelOptions: [], setDockIcon: [], setName: [] };
+      return withIdentity(
+        Effect.gen(function* () {
+          const identity = yield* DesktopAppIdentity.DesktopAppIdentity;
+          yield* identity.configure;
+          assert.deepEqual(calls.setName, ["T3 Roots"]);
+          assert.equal(calls.setAboutPanelOptions[0]?.applicationName, "T3 Roots");
+          assert.equal(
+            yield* identity.resolveUserDataPath,
+            "/Users/alice/Library/Application Support/t3code-v2",
+          );
+          const environment = yield* DesktopEnvironment.DesktopEnvironment;
+          assert.equal(environment.stateDir, "/Users/alice/.t3/userdata");
+          assert.equal(environment.appUserModelId, "com.t3tools.t3code");
+        }),
+        { calls, environment: { appVersion } },
+      );
+    },
+  );
+
+  it.effect.each([
     { stage: "Beta", environment: {} },
     {
       stage: "Nightly",

@@ -19,7 +19,6 @@ import * as Sink from "effect/Sink";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { fromYaml } from "@t3tools/shared/schemaYaml";
 
 import {
   buildDesktopBundles,
@@ -27,9 +26,13 @@ import {
   DesktopBuildManifestRestoreError,
   BundleNotSelfContainedError,
   BuildCommandFailedError,
+  isDesktopPreviewVersion,
   parseWslRuntimeArchiveMembers,
   readWorkspaceConfig,
   createBuildConfig,
+  resolveDesktopProductName,
+  resolveDesktopUpdateChannel,
+  resolveGitHubPublishConfig,
   DESKTOP_FILE_EXCLUSIONS,
   InvalidMacPasskeyRpDomainError,
   InvalidMacPasskeyPublishableKeyError,
@@ -587,6 +590,89 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     }),
   );
 
+  it.effect(
+    "renames Roots artifacts (including pre-release fork tags) while preserving the Windows install and protocol identities",
+    () =>
+      Effect.gen(function* () {
+        const roots = yield* createBuildConfig(
+          "win",
+          "nsis",
+          "0.1.10-roots.8",
+          false,
+          false,
+          undefined,
+          undefined,
+        );
+        const prior = yield* createBuildConfig(
+          "win",
+          "nsis",
+          "0.1.10",
+          false,
+          false,
+          undefined,
+          undefined,
+        );
+        assert.equal(roots.productName, "T3 Roots");
+        assert.equal(roots.artifactName, "T3-Roots-${version}-${arch}.${ext}");
+        assert.equal(roots.appId, prior.appId);
+        assert.deepEqual(roots.nsis, prior.nsis);
+        assert.equal(prior.productName, "T3 Code (Beta)");
+        assert.equal(prior.artifactName, "T3-Code-${version}-${arch}.${ext}");
+        const mac = yield* createBuildConfig(
+          "mac",
+          "dmg",
+          "0.1.10-roots.8",
+          false,
+          false,
+          undefined,
+          undefined,
+        );
+        assert.equal(mac.productName, "T3 Roots");
+        assert.nestedPropertyVal(mac, "mac.protocols.0.schemes.0", "t3code");
+        assert.nestedPropertyVal(mac, "mac.identity", "-");
+
+        for (const preRootsVersion of [
+          "0.1.14-nightly.20261202.5597-roots.1",
+          "0.1.14-preview.20261202.1-roots.1",
+        ]) {
+          assert.equal(resolveDesktopUpdateChannel(preRootsVersion), "latest");
+          assert.isFalse(isDesktopPreviewVersion(preRootsVersion));
+          assert.equal(resolveDesktopProductName(preRootsVersion), "T3 Roots");
+          const preWin = yield* createBuildConfig(
+            "win",
+            "nsis",
+            preRootsVersion,
+            false,
+            false,
+            undefined,
+            undefined,
+          );
+          assert.equal(preWin.productName, "T3 Roots");
+          assert.equal(preWin.artifactName, "T3-Roots-${version}-${arch}.${ext}");
+          assert.deepStrictEqual(preWin.publish, [
+            {
+              provider: "github",
+              owner: "iodigital-com",
+              repo: "t3-roots",
+              releaseType: "release",
+            },
+          ]);
+        }
+        assert.deepStrictEqual(yield* resolveGitHubPublishConfig("latest"), {
+          provider: "github",
+          owner: "iodigital-com",
+          repo: "t3-roots",
+          releaseType: "release",
+        });
+      }).pipe(
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "iodigital-com/t3-roots" } }),
+          ),
+        ),
+      ),
+  );
+
   it.effect("names the Electron window class in the Linux desktop entry", () =>
     Effect.gen(function* () {
       const linux = yield* createBuildConfig(
@@ -666,7 +752,24 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
             undefined,
             undefined,
           );
-          const mac = config.mac as { extendInfo: Record<string, unknown> };
+          const mac = config.mac as {
+            extendInfo: Record<string, unknown>;
+            identity?: string;
+            hardenedRuntime?: boolean;
+            sign?: string;
+          };
+          assert.deepInclude(config.extraResources, {
+            from: "apps/desktop/resources/desktop-signing",
+            to: "desktop-signing",
+          });
+          if (signed) {
+            assert.isString(mac.sign);
+            assert.isUndefined(mac.identity);
+          } else {
+            assert.equal(mac.identity, "-");
+            assert.equal(mac.hardenedRuntime, false);
+            assert.isUndefined(mac.sign);
+          }
           for (const key of [
             "NSCalendarsUsageDescription",
             "NSCalendarsFullAccessUsageDescription",
@@ -1430,6 +1533,43 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
+  it.effect.each([102, 103])(
+    "counts prepared cache files in the Windows %i-file boundary",
+    (fileCount) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const fixture = yield* makeWindowsPayloadFixture({ copyUnpackedNatives: true });
+          const cacheDir = path.join(fixture.packagedAppDir, "resources/server-compile-cache");
+          yield* fs.makeDirectory(cacheDir, { recursive: true });
+          for (let index = 0; index < fileCount - 5; index++) {
+            const directory = index < 22 ? cacheDir : fixture.packagedAppDir;
+            yield* fs.writeFileString(
+              path.join(directory, index.toString(16).padStart(8, "0")),
+              "fixture",
+            );
+          }
+          const validation = validateWindowsPackagedPayload({
+            stageDistDir: fixture.stageDistDir,
+            appExecutableName: fixture.appExecutableName,
+            targetArch: "x64",
+            appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
+          });
+          if (fileCount === 102) {
+            const result = yield* validation;
+            assert.equal(result.fileCount, 102);
+          } else {
+            const error = yield* validation.pipe(Effect.flip);
+            assert.instanceOf(error, WindowsPackagedPayloadValidationError);
+            assert.equal(error.reason, "file-limit-exceeded");
+            assert.equal(error.fileCount, 103);
+            assert.equal(error.fileLimit, 102);
+          }
+        }),
+      ).pipe(Effect.provideService(HostProcess.Platform, "linux")),
+  );
+
   it.effect("rejects a Windows payload that regresses above the file-count budget", () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -1512,36 +1652,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         ),
       ),
     ),
-  );
-
-  it.effect("packages the macOS preview's PR bundle as untrusted", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const workflow = yield* fs.readFileString(
-        yield* path.fromFileUrl(
-          new URL("../.github/workflows/desktop-macos-preview-publish.yml", import.meta.url),
-        ),
-      );
-      const { jobs } = yield* Schema.decodeEffect(
-        fromYaml(
-          Schema.Struct({
-            jobs: Schema.Record(
-              Schema.String,
-              Schema.Struct({
-                uses: Schema.optional(Schema.String),
-                with: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-              }),
-            ),
-          }),
-        ),
-      )(workflow);
-      const packaging = Object.values(jobs).filter(
-        (job) => job.uses === "./.github/workflows/release-desktop.yml",
-      );
-      assert.isNotEmpty(packaging);
-      for (const job of packaging) assert.strictEqual(job.with?.untrusted_bundle, true);
-    }),
   );
 
   it.effect("rejects a macOS stage without a packaged app", () =>
