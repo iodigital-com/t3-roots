@@ -1,4 +1,11 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import {
+  makeProviderSettingsSchema,
+  SettingsSecretValue,
+  SourceControlProviderKind,
+  TrimmedString,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import {
   buildCommitUrl,
   changeRequestUrlBelow,
@@ -55,11 +62,38 @@ function webHost(host: string): string {
   return host === "altssh.gitlab.com" ? "gitlab.com" : host;
 }
 
+/** A saved token reaches glab as `GITLAB_TOKEN` for its configured host; a secret provider reference is read once per server life. */
+export const settings = makeProviderSettingsSchema(
+  {
+    host: TrimmedString.pipe(
+      Schema.withDecodingDefault(Effect.succeed("")),
+      Schema.annotateKey({
+        title: "Host",
+        description:
+          "GitLab host for the saved access token (for example, gitlab.example.com). Leave empty to use GITLAB_HOST or gitlab.com.",
+        providerSettingsForm: { placeholder: "gitlab.com" },
+      }),
+    ),
+    accessToken: SettingsSecretValue.pipe(
+      Schema.withDecodingDefault(Effect.succeed("")),
+      Schema.annotateKey({
+        title: "Access token",
+        description:
+          "Passed to glab as GITLAB_TOKEN for that host. Give it the api scope. Leave empty to use glab's own login.",
+        providerSettingsForm: { control: "password" },
+      }),
+    ),
+  },
+  { order: ["host", "accessToken"] },
+);
+export type GitLabSettings = typeof settings.Type;
+
 export const definition = defineSourceControl({
   kind: KIND,
   label: "GitLab",
   pickerLabel: "GitLab",
   icon,
+  settings,
   changeRequest: {
     shortLabel: "MR",
     shortLabelWithArticle: "an MR",

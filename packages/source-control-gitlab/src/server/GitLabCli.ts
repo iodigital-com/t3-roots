@@ -11,6 +11,7 @@ import type * as DateTime from "effect/DateTime";
 
 import {
   GitRefName,
+  requireSettingsSecretLiteral,
   TrimmedNonEmptyString,
   VcsProcessExitError,
   type SourceControlRepositoryVisibility,
@@ -19,8 +20,12 @@ import {
 } from "@t3tools/contracts";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { parseGitRemoteHost } from "@t3tools/source-control-core/shared/definition";
+import {
+  parseGitRemoteHost,
+  readSourceControlHostSettings,
+} from "@t3tools/source-control-core/shared/definition";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
+import * as GitLabDefinition from "../shared/definition.ts";
 import {
   decodeGitLabMergeRequestJson,
   decodeGitLabMergeRequestListJson,
@@ -73,6 +78,28 @@ export class GitLabCliAuthenticationError extends Schema.TaggedError<GitLabCliAu
 
   override get message(): string {
     return `GitLab CLI failed in ${this.operation}: ${this.detail}`;
+  }
+}
+
+export class GitLabAccessTokenReadError extends Schema.TaggedError<GitLabAccessTokenReadError>()(
+  "GitLabAccessTokenReadError",
+  {
+    operation: Schema.Literal("readAccessToken"),
+    command: Schema.Literal("glab"),
+    cwd: Schema.String,
+    cause: Schema.Defect(),
+  },
+) {
+  get detail(): string {
+    return "The GitLab access token could not be read from the secret provider. If using the 1Password desktop app, start and unlock it and check CLI integration. Then use Settings → Source control → GitLab → check the access token, and retry.";
+  }
+
+  get userFacingDetail(): string {
+    return this.detail;
+  }
+
+  override get message(): string {
+    return this.detail;
   }
 }
 
@@ -267,6 +294,7 @@ export class GitLabMergeRequestBodyReadError extends Schema.TaggedError<GitLabMe
 export const GitLabCliError = Schema.Union([
   GitLabCliUnavailableError,
   GitLabCliAuthenticationError,
+  GitLabAccessTokenReadError,
   GitLabCliRateLimitError,
   GitLabMergeRequestNotFoundError,
   GitLabCliCommandError,
@@ -520,14 +548,34 @@ export const hostOf = (value: string) =>
 
 /** @public */
 export const make = Effect.gen(function* () {
-  const { process } = yield* SourceControlHost.SourceControlHost;
+  const { process, settings: hostSettings } = yield* SourceControlHost.SourceControlHost;
   const fileSystem = yield* FileSystem.FileSystem;
   const environment = yield* HostProcess.Environment;
   const defaultGitLabHost = defaultHost(environment);
   const defaultHostname = defaultGitLabHost.replace(/:\d+$/, "");
 
+  // The saved token and its optional host. Its secret reference is read once and cached by the server,
+  // so polling never asks the secret provider again. Only the Settings secret check retries a failed read.
+  const savedCredentials = hostSettings.getWithSecrets(GitLabDefinition.definition.kind).pipe(
+    Effect.flatMap((settings) => {
+      const gitlabSettings = readSourceControlHostSettings(
+        GitLabDefinition.settings,
+        settings.sourceControlHosts[GitLabDefinition.definition.kind],
+      );
+      return requireSettingsSecretLiteral(
+        gitlabSettings.accessToken,
+        settings.secretProviders,
+      ).pipe(
+        Effect.map((token) => ({
+          token: token.trim(),
+          host: gitlabSettings.host.trim() ? hostOf(gitlabSettings.host) : defaultGitLabHost,
+        })),
+      );
+    }),
+  );
+
   // With no host named, glab picks one from the checkout's remotes.
-  const checkoutHasOtherHost = (cwd: string) =>
+  const checkoutHasOtherHost = (cwd: string, allowedHostname: string) =>
     process
       .run({
         operation: "GitLabCli.remotes",
@@ -540,7 +588,7 @@ export const make = Effect.gen(function* () {
         Effect.map((result) =>
           result.stdout.split("\n").some((line) => {
             const remote = parseGitRemoteHost(line.trim().split(/\s+/)[1] ?? "");
-            return remote !== null && remote.hostname !== defaultHostname;
+            return remote !== null && remote.hostname !== allowedHostname;
           }),
         ),
         Effect.orElseSucceed(() => true),
@@ -551,11 +599,37 @@ export const make = Effect.gen(function* () {
     input: Parameters<GitLabCli["Service"]["execute"]>[0],
     mapError: (error: VcsError) => GitLabCliError,
   ) {
+    const { token, host: savedHost } = yield* savedCredentials.pipe(
+      Effect.mapError(
+        (cause) =>
+          new GitLabAccessTokenReadError({
+            operation: "readAccessToken",
+            command: "glab",
+            cwd: input.cwd,
+            cause,
+          }),
+      ),
+    );
+    const savedHostname = savedHost.replace(/:\d+$/, "");
     const namedHosts = [input.host, input.callerNamedHost].filter((host) => host !== undefined);
-    const withholdToken =
-      namedHosts.length > 0
-        ? namedHosts.some((host) => hostOf(host) !== defaultGitLabHost)
-        : hasEnvironmentToken(environment) && (yield* checkoutHasOtherHost(input.cwd));
+    let withholdToken: boolean;
+    let useSavedToken: boolean;
+    if (namedHosts.length > 0) {
+      withholdToken = namedHosts.some((host) => hostOf(host) !== defaultGitLabHost);
+      useSavedToken = token !== "" && namedHosts.every((host) => hostOf(host) === savedHost);
+    } else if (savedHost === defaultGitLabHost) {
+      const otherThanDefault =
+        token !== "" || hasEnvironmentToken(environment)
+          ? yield* checkoutHasOtherHost(input.cwd, defaultHostname)
+          : false;
+      withholdToken = hasEnvironmentToken(environment) && otherThanDefault;
+      useSavedToken = token !== "" && !otherThanDefault;
+    } else {
+      withholdToken =
+        hasEnvironmentToken(environment) &&
+        (yield* checkoutHasOtherHost(input.cwd, defaultHostname));
+      useSavedToken = token !== "" && !(yield* checkoutHasOtherHost(input.cwd, savedHostname));
+    }
     return yield* process
       .run({
         operation: "GitLabCli.execute",
@@ -566,6 +640,7 @@ export const make = Effect.gen(function* () {
           // glab may otherwise prefer a different checkout remote.
           ...(input.host === undefined ? {} : { GITLAB_HOST: input.host }),
           ...(withholdToken ? WITHOUT_ENVIRONMENT_TOKEN : {}),
+          ...(useSavedToken ? { GITLAB_TOKEN: token } : {}),
         },
         classifyFailure: classifyGlabFailure,
         notFoundDetail: "Merge request not found.",

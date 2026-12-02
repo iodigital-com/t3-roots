@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import { ChildProcessSpawner } from "effect/process";
 
-import { VcsProcessExitError } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, SecretProviderId, VcsProcessExitError } from "@t3tools/contracts";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
@@ -35,6 +35,48 @@ function processOutput(stdout: string): SourceControlHost.SourceControlProcessOu
 afterEach(() => {
   mockedRun.mockReset();
 });
+
+it.effect.each(["detail", "list", "execute"] as const)(
+  "refuses a %s read before running glab when the configured token is unreadable",
+  (operation) =>
+    Effect.gen(function* () {
+      const run = vi.fn<SourceControlHost.SourceControlHost["Service"]["process"]["run"]>();
+      const glab = yield* GitLabCli.make.pipe(
+        Effect.provide(
+          TestSourceControlHost.layer({
+            settings: {
+              ...DEFAULT_SERVER_SETTINGS,
+              sourceControlHosts: {
+                gitlab: {
+                  accessToken: {
+                    provider: SecretProviderId.make("onepassword"),
+                    reference: "op://Private/item/token",
+                  },
+                },
+              },
+            },
+            process: { run },
+          }).pipe(Layer.merge(FileSystem.layerNoop({}))),
+        ),
+      );
+      const read =
+        operation === "detail"
+          ? glab.getMergeRequest({ cwd: "/repo", reference: "7" }).pipe(Effect.asVoid)
+          : operation === "list"
+            ? glab
+                .listMergeRequests({ cwd: "/repo", headSelector: "feature", state: "open" })
+                .pipe(Effect.asVoid)
+            : glab.execute({ cwd: "/repo", args: ["api", "user"] }).pipe(Effect.asVoid);
+      const error = yield* read.pipe(Effect.flip);
+      expect(error._tag).toBe("GitLabAccessTokenReadError");
+      expect(error.message).toContain("could not be read from the secret provider");
+      expect(error.message).toContain(
+        "Settings → Source control → GitLab → check the access token",
+      );
+      expect(error.message).not.toContain("op://");
+      expect(run).not.toHaveBeenCalled();
+    }),
+);
 
 layer("GitLabCli.layer", (it) => {
   it.effect("parses merge request view output", () =>
@@ -510,3 +552,119 @@ layer("GitLabCli.layer", (it) => {
     }),
   );
 });
+
+const savedTokenRun = (
+  gitlabSettings: Record<string, unknown>,
+  input: {
+    readonly host?: string;
+    readonly callerNamedHost?: string;
+    readonly remotes?: ReadonlyArray<string>;
+  },
+) =>
+  Effect.gen(function* () {
+    const environments: Array<NodeJS.ProcessEnv | undefined> = [];
+    const glab = yield* GitLabCli.make.pipe(
+      Effect.provide(
+        TestSourceControlHost.layer({
+          settings: {
+            ...DEFAULT_SERVER_SETTINGS,
+            sourceControlHosts: { gitlab: gitlabSettings },
+          },
+          process: {
+            run: (invocation) => {
+              if (invocation.command === "git") {
+                return Effect.succeed(processOutput((input.remotes ?? []).join("\n")));
+              }
+              environments.push(invocation.env);
+              return Effect.succeed(processOutput(""));
+            },
+          },
+        }).pipe(Layer.merge(FileSystem.layerNoop({}))),
+      ),
+      Effect.provideService(HostProcess.Environment, {}),
+    );
+    yield* glab.execute({
+      cwd: "/repo",
+      args: ["mr", "list"],
+      ...(input.host === undefined ? {} : { host: input.host }),
+      ...(input.callerNamedHost === undefined ? {} : { callerNamedHost: input.callerNamedHost }),
+    });
+    return environments[0];
+  });
+
+it.effect.each([
+  {
+    name: "default host matches gitlab.com when saved host is unset",
+    gitlabSettings: { accessToken: " saved-token " },
+    host: "gitlab.com",
+    expected: { GITLAB_HOST: "gitlab.com", GITLAB_TOKEN: "saved-token" },
+  },
+  {
+    name: "withholds default saved token on another named host",
+    gitlabSettings: { accessToken: " saved-token " },
+    host: "other.gitlab.example.com",
+    expected: {
+      GITLAB_HOST: "other.gitlab.example.com",
+      GITLAB_TOKEN: "",
+      GITLAB_ACCESS_TOKEN: "",
+      OAUTH_TOKEN: "",
+    },
+  },
+  {
+    name: "withholds default saved token when callerNamedHost differs",
+    gitlabSettings: { accessToken: " saved-token " },
+    host: "gitlab.com",
+    callerNamedHost: "https://other.gitlab.example.com/group/project",
+    expected: {
+      GITLAB_HOST: "gitlab.com",
+      GITLAB_TOKEN: "",
+      GITLAB_ACCESS_TOKEN: "",
+      OAUTH_TOKEN: "",
+    },
+  },
+  {
+    name: "explicit saved host passes token to that host and clears ambient tokens",
+    gitlabSettings: { host: " https://GitLab.Example.com/ ", accessToken: " saved-token " },
+    host: "gitlab.example.com",
+    expected: {
+      GITLAB_HOST: "gitlab.example.com",
+      GITLAB_TOKEN: "saved-token",
+      GITLAB_ACCESS_TOKEN: "",
+      OAUTH_TOKEN: "",
+    },
+  },
+  {
+    name: "explicit saved host withholds token when callerNamedHost names another host",
+    gitlabSettings: { host: "gitlab.example.com", accessToken: " saved-token " },
+    host: "gitlab.example.com",
+    callerNamedHost: "https://other.gitlab.example.com/group/project",
+    expected: {
+      GITLAB_HOST: "gitlab.example.com",
+      GITLAB_TOKEN: "",
+      GITLAB_ACCESS_TOKEN: "",
+      OAUTH_TOKEN: "",
+    },
+  },
+  {
+    name: "explicit saved host does not send token to gitlab.com",
+    gitlabSettings: { host: "gitlab.example.com", accessToken: " saved-token " },
+    host: "gitlab.com",
+    expected: { GITLAB_HOST: "gitlab.com" },
+  },
+  {
+    name: "checkout without named host receives token when remotes match saved host",
+    gitlabSettings: { host: "gitlab.example.com", accessToken: " saved-token " },
+    remotes: ["origin\tgit@gitlab.example.com:group/project.git (fetch)"],
+    expected: { GITLAB_TOKEN: "saved-token" },
+  },
+  {
+    name: "checkout without named host withholds token when a remote targets another host",
+    gitlabSettings: { host: "gitlab.example.com", accessToken: " saved-token " },
+    remotes: ["origin\tgit@other.gitlab.example.com:group/project.git (fetch)"],
+    expected: {},
+  },
+])("scopes saved GitLab access token: $name", ({ expected, ...caseInput }) =>
+  Effect.gen(function* () {
+    expect(yield* savedTokenRun(caseInput.gitlabSettings, caseInput)).toEqual(expected);
+  }),
+);
