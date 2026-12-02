@@ -10320,7 +10320,6 @@
     ]
   ],
   "0d10fae8b000d03a": ["Zugewiesene Personen: ", ["names"]],
-  "42f634397f3960aa": "In Thread-Details anzeigen",
   "e3738ef0423ddfe7": "Auf Standard zurücksetzen",
   "6db1a671fe0d556c": "Rechnerauslastung",
   "a249c54a2e2de3b4": "CPU",
@@ -20182,7 +20181,6 @@
   "ca8b75a7d7d7ce7e": "Design duplizieren",
   "f2043e87a10cb831": "Design bearbeiten",
   "595bdeefcdc9bf31": "Design-Datei exportieren",
-  "fa7d4ad3c25e571f": "Wähle, was die Thread-Details-Karte zeigt. Auf der Karte öffnet ein Rechtsklick diese Liste, und du kannst ein Element ziehen, um es zu verschieben.",
   "924e03e2b25540c1": "Thread-Details auf Standard zurücksetzen",
   "6376ba05eace0f70": ["Thread-Details: ", ["enabled"], " von ", ["total"], " an"],
   "7d79f3ae32610465": [
@@ -20615,7 +20613,6 @@
   "621bd3cfb98d4ac9": "rot grün blau orange hinzufügungen löschungen änderungen anzahl palette farbenblind",
   "a85e5014889a9732": "breit volle breite spalte layout nachrichten eingabefeld monitor",
   "43641551d79f7e37": "breit volle breite inline seite rendern diagramm dashboard artefakt zentriert",
-  "817c75fd131771b6": "anpassen anzeigen ausblenden panel karte umgebung editor skripte branch pull request git änderungen server automatisierungen herkunft nutzung limits 5 stunden wöchentlich kontingent tokens kontextfenster",
   "5b0e2687bc15a535": "Thread-Zeilen der Seitenleiste",
   "b5c67211f1634ede": "anpassen layout seitenleiste thread zeile karte branch worktree umgebung rechner projekt pull request issues terminals agenten ausblenden verschieben",
   "a9c3ac6e1ee4a822": "reasoning aufwand denken balken grafik wort bezeichnung stufe eingabefeld",
@@ -22294,5 +22291,22 @@
   "6837963e9a802a65": "Aktueller Ordner",
   "cf13d3cec58613fb": "Kein Projekt",
   "dbdefddd97dbdbac": "Thread verschieben",
-  "86d2673a3e6fec19": "Thread abschließen und Stunden buchen"
+  "86d2673a3e6fec19": "Thread abschließen und Stunden buchen",
+  "8c59f4157cfe1ed4": "Kosten-, Kontext- und Cacheleiste",
+  "e7c2bd5140975202": "Im Thread anzeigen",
+  "d5753540b61b7726": ["Kosten: ", ["amount"]],
+  "849885ed04399c09": ["Bekannte Kosten: ", ["amount"], " · Gesamtsumme unbekannt"],
+  "0917436b5f707c7b": "Kosten: unbekannt",
+  "bc733016c274b96b": "Kontext: unbekannt",
+  "2058212095a4c405": ["Kontext: ", ["used"], " Token"],
+  "32c3bb9d66ef5793": ["Kontext: ", ["percent"], "% belegt"],
+  "918802eb1f3e0d04": "Cache: unbekannt",
+  "598f080d95ff8a02": ["Gecachte Eingabe: ", ["tokens"], " Token"],
+  "298f565608629c26": "Kostenübersicht",
+  "e9b9744cb4396133": "Untergeordneter Thread",
+  "f3af0c5029b7f123": "unbekannt",
+  "8134e5ae3a1eea51": "Nativer Unteragent; Kosten können in denen des Elternteils enthalten sein",
+  "302ada01ca9323e0": "Vom Anbieter gemeldete Sitzungskosten. Fehlende Kosten und Überschneidungen bei nativen Unteragenten lassen die Gesamtsumme unbekannt.",
+  "8521568b04f7f0f2": "anpassen anzeigen ausblenden panel karte umgebung editor skripte branch pull request git änderungen server automatisierungen herkunft nutzung limits 5 stunden wöchentlich kontingent tokens kontextfenster kosten ausgaben cache",
+  "13c7b4a584c15f91": "Wähle, was der Thread zeigt. Auf der Detailkarte öffnet ein Rechtsklick diese Liste, und du kannst ein Element ziehen, um es zu verschieben."
 }

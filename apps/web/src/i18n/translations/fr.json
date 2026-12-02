@@ -10287,7 +10287,6 @@
     ]
   ],
   "0d10fae8b000d03a": ["Assignés : ", ["names"]],
-  "42f634397f3960aa": "Afficher dans les détails du fil",
   "e3738ef0423ddfe7": "Rétablir la valeur par défaut",
   "6db1a671fe0d556c": "Charge de la machine",
   "a249c54a2e2de3b4": "Processeur",
@@ -20228,7 +20227,6 @@
   "ca8b75a7d7d7ce7e": "Dupliquer le thème",
   "f2043e87a10cb831": "Modifier le thème",
   "595bdeefcdc9bf31": "Exporter le fichier de thème",
-  "fa7d4ad3c25e571f": "Choisissez ce qu’affiche la carte des détails du fil. Sur la carte, faites un clic droit pour cette liste ou faites glisser un élément pour le déplacer.",
   "924e03e2b25540c1": "Réinitialiser les détails du fil à la valeur par défaut",
   "6376ba05eace0f70": ["Détails du fil : ", ["enabled"], " sur ", ["total"], " activés"],
   "7d79f3ae32610465": [
@@ -20663,7 +20661,6 @@
   "621bd3cfb98d4ac9": "rouge vert bleu orange ajouts suppressions modifications compteurs palette daltonien",
   "a85e5014889a9732": "large pleine largeur colonne mise en page messages zone de saisie écran",
   "43641551d79f7e37": "large pleine largeur intégré page rendu graphique tableau de bord artefact centré",
-  "817c75fd131771b6": "personnaliser afficher masquer panneau carte environnement éditeur scripts branche pull request modifications git serveurs automatisations lignée utilisation limites 5 heures hebdomadaire quota jetons fenêtre de contexte",
   "5b0e2687bc15a535": "Lignes de fil de la barre latérale",
   "b5c67211f1634ede": "personnaliser disposition barre latérale fil ligne carte branche worktree environnement machine projet pull request tickets terminaux agents masquer déplacer",
   "a9c3ac6e1ee4a822": "effort de raisonnement réflexion barres graphique mot libellé niveau zone de saisie",
@@ -22335,5 +22332,22 @@
   "6837963e9a802a65": "Dossier actuel",
   "cf13d3cec58613fb": "Aucun projet",
   "dbdefddd97dbdbac": "Déplacer le fil",
-  "86d2673a3e6fec19": "Clore le fil et enregistrer les heures"
+  "86d2673a3e6fec19": "Clore le fil et enregistrer les heures",
+  "8c59f4157cfe1ed4": "Barre des dépenses, du contexte et du cache",
+  "e7c2bd5140975202": "Afficher dans le fil",
+  "d5753540b61b7726": ["Dépenses : ", ["amount"]],
+  "849885ed04399c09": ["Dépenses connues : ", ["amount"], " · total inconnu"],
+  "0917436b5f707c7b": "Dépenses : inconnues",
+  "bc733016c274b96b": "Contexte : inconnu",
+  "2058212095a4c405": ["Contexte : ", ["used"], " jetons"],
+  "32c3bb9d66ef5793": ["Contexte : ", ["percent"], " % utilisé"],
+  "918802eb1f3e0d04": "Cache : inconnu",
+  "598f080d95ff8a02": ["Entrée en cache : ", ["tokens"], " jetons"],
+  "298f565608629c26": "Répartition des dépenses",
+  "e9b9744cb4396133": "Fil enfant",
+  "f3af0c5029b7f123": "inconnu",
+  "8134e5ae3a1eea51": "Sous-agent natif ; peut recouvrir le coût du fil parent",
+  "302ada01ca9323e0": "Coûts de session indiqués par le fournisseur. Les coûts manquants et le chevauchement des sous-agents natifs rendent le total inconnu.",
+  "8521568b04f7f0f2": "personnaliser afficher masquer panneau carte environnement éditeur scripts branche pull request modifications git serveurs automatisations lignée utilisation limites 5 heures hebdomadaire quota jetons fenêtre de contexte dépenses coût cache",
+  "13c7b4a584c15f91": "Choisissez ce qu’affiche le fil. Sur la carte de détails, faites un clic droit pour cette liste ou faites glisser un élément pour le déplacer."
 }

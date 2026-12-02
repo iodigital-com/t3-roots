@@ -11187,7 +11187,6 @@
     ]
   ],
   "0d10fae8b000d03a": ["Przypisani: ", ["names"]],
-  "42f634397f3960aa": "Pokaż w szczegółach wątku",
   "e3738ef0423ddfe7": "Przywróć domyślne",
   "6db1a671fe0d556c": "Obciążenie maszyny",
   "a249c54a2e2de3b4": "CPU",
@@ -21585,7 +21584,6 @@
   "ca8b75a7d7d7ce7e": "Duplikuj motyw",
   "f2043e87a10cb831": "Edytuj motyw",
   "595bdeefcdc9bf31": "Eksportuj plik motywu",
-  "fa7d4ad3c25e571f": "Wybierz, co pokazuje karta szczegółów wątku. Na karcie kliknij prawym przyciskiem, aby otworzyć tę listę, albo przeciągnij element, aby go przenieść.",
   "924e03e2b25540c1": "Zresetuj szczegóły wątku do domyślnych",
   "6376ba05eace0f70": ["Szczegóły wątku: włączone ", ["enabled"], " z ", ["total"]],
   "7d79f3ae32610465": [
@@ -22024,7 +22022,6 @@
   "621bd3cfb98d4ac9": "czerwony zielony niebieski pomarańczowy dodania usunięcia zmiany liczby paleta daltonizm",
   "a85e5014889a9732": "szeroki pełna szerokość kolumnowy układ wiadomości composer monitor",
   "43641551d79f7e37": "szeroko pełna szerokość w linii strona renderowanie wykres kokpit artefakt wyśrodkowany",
-  "817c75fd131771b6": "dostosuj pokaż ukryj panel karta środowisko edytor skrypty gałąź pull request zmiany gita serwery automatyzacje pochodzenie limity użycia 5 godzin tygodniowy limit tokeny okno kontekstowe",
   "5b0e2687bc15a535": "Wiersze wątków na pasku bocznym",
   "b5c67211f1634ede": "dostosuj układ pasek boczny wątek wiersz karta linia gałąź worktree środowisko maszyna projekt pull request zgłoszenia terminale agenci ukryj przenieś",
   "a9c3ac6e1ee4a822": "wnioskowanie wysiłek myślenie słupki wykres słowo etykieta poziom composer",
@@ -23834,5 +23831,22 @@
   "6837963e9a802a65": "Bieżący folder",
   "cf13d3cec58613fb": "Brak projektu",
   "dbdefddd97dbdbac": "Przenieś wątek",
-  "86d2673a3e6fec19": "Dokończ wątek i zarejestruj godziny"
+  "86d2673a3e6fec19": "Dokończ wątek i zarejestruj godziny",
+  "8c59f4157cfe1ed4": "Pasek wydatków, kontekstu i pamięci podręcznej",
+  "e7c2bd5140975202": "Pokaż w wątku",
+  "d5753540b61b7726": ["Wydatki: ", ["amount"]],
+  "849885ed04399c09": ["Znane wydatki: ", ["amount"], " · suma nieznana"],
+  "0917436b5f707c7b": "Wydatki: nieznane",
+  "bc733016c274b96b": "Kontekst: nieznany",
+  "2058212095a4c405": ["Kontekst: ", ["used"], " tokenów"],
+  "32c3bb9d66ef5793": ["Kontekst: użyto ", ["percent"], "%"],
+  "918802eb1f3e0d04": "Pamięć podręczna: nieznana",
+  "598f080d95ff8a02": ["Wejście z pamięci podręcznej: ", ["tokens"], " tokenów"],
+  "298f565608629c26": "Podział wydatków",
+  "e9b9744cb4396133": "Wątek podrzędny",
+  "f3af0c5029b7f123": "nieznane",
+  "8134e5ae3a1eea51": "Natywny podagent; może nakładać się na koszt wątku nadrzędnego",
+  "302ada01ca9323e0": "Koszty sesji zgłoszone przez dostawcę. Brakujące koszty i nakładający się natywni podagenci sprawiają, że suma jest nieznana.",
+  "8521568b04f7f0f2": "dostosuj pokaż ukryj panel karta środowisko edytor skrypty gałąź pull request zmiany gita serwery automatyzacje pochodzenie limity użycia 5 godzin tygodniowy limit tokeny okno kontekstowe wydatki koszt pamięć podręczna cache",
+  "13c7b4a584c15f91": "Wybierz, co pokazuje wątek. Na karcie szczegółów kliknij prawym przyciskiem, aby otworzyć tę listę, albo przeciągnij element, aby go przenieść."
 }

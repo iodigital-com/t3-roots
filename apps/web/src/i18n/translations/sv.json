@@ -10175,7 +10175,6 @@
     ]
   ],
   "0d10fae8b000d03a": ["Tilldelade: ", ["names"]],
-  "42f634397f3960aa": "Visa i tråddetaljer",
   "e3738ef0423ddfe7": "Återställ till standard",
   "6db1a671fe0d556c": "Datorns belastning",
   "a249c54a2e2de3b4": "Processor",
@@ -20029,7 +20028,6 @@
   "ca8b75a7d7d7ce7e": "Duplicera tema",
   "f2043e87a10cb831": "Redigera tema",
   "595bdeefcdc9bf31": "Exportera temafil",
-  "fa7d4ad3c25e571f": "Välj vad kortet med tråddetaljer visar. På kortet högerklickar du för den här listan eller drar ett objekt för att flytta det.",
   "924e03e2b25540c1": "Återställ tråddetaljer till standard",
   "6376ba05eace0f70": ["Tråddetaljer: ", ["enabled"], " av ", ["total"], " på"],
   "7d79f3ae32610465": [
@@ -20453,7 +20451,6 @@
   "621bd3cfb98d4ac9": "röd grön blå orange tillägg borttagningar ändringar antal palett färgblind",
   "a85e5014889a9732": "bred full bredd kolumn layout meddelanden inmatningsfält skärm",
   "43641551d79f7e37": "bred full bredd inbäddad sida rendera diagram instrumentpanel artefakt centrerad",
-  "817c75fd131771b6": "anpassa visa dölj panel kort miljö redigerare skript gren pull request git ändringar servrar automatiseringar härkomst användning gränser 5 timmar vecka kvot token kontextfönster",
   "5b0e2687bc15a535": "Sidofältets trådrader",
   "b5c67211f1634ede": "anpassa layout sidofält tråd rad kort gren worktree miljö dator projekt pull request ärenden terminaler agenter dölj flytta",
   "a9c3ac6e1ee4a822": "resonemang ansträngning tänkande staplar diagram ord etikett nivå inmatningsfält",
@@ -22090,5 +22087,22 @@
   "6837963e9a802a65": "Nuvarande mapp",
   "cf13d3cec58613fb": "Inget projekt",
   "dbdefddd97dbdbac": "Flytta tråd",
-  "86d2673a3e6fec19": "Avsluta tråden och registrera timmar"
+  "86d2673a3e6fec19": "Avsluta tråden och registrera timmar",
+  "8c59f4157cfe1ed4": "Rad för kostnad, kontext och cache",
+  "e7c2bd5140975202": "Visa i tråden",
+  "d5753540b61b7726": ["Kostnad: ", ["amount"]],
+  "849885ed04399c09": ["Känd kostnad: ", ["amount"], " · totalt okänd"],
+  "0917436b5f707c7b": "Kostnad: okänd",
+  "bc733016c274b96b": "Kontext: okänd",
+  "2058212095a4c405": ["Kontext: ", ["used"], " token"],
+  "32c3bb9d66ef5793": ["Kontext: ", ["percent"], "% använd"],
+  "918802eb1f3e0d04": "Cache: okänd",
+  "598f080d95ff8a02": ["Cachad inmatning: ", ["tokens"], " token"],
+  "298f565608629c26": "Kostnadsuppdelning",
+  "e9b9744cb4396133": "Undertråd",
+  "f3af0c5029b7f123": "okänd",
+  "8134e5ae3a1eea51": "Inbyggd underagent; kan överlappa överordnad kostnad",
+  "302ada01ca9323e0": "Sessionskostnader rapporterade av leverantören. Saknade kostnader och överlappande inbyggda underagenter gör totalsumman okänd.",
+  "8521568b04f7f0f2": "anpassa visa dölj panel kort miljö redigerare skript gren pull request git ändringar servrar automatiseringar härkomst användning gränser 5 timmar vecka kvot token kontextfönster utgifter kostnad cache",
+  "13c7b4a584c15f91": "Välj vad tråden visar. På detaljkortet högerklickar du för den här listan eller drar ett objekt för att flytta det."
 }

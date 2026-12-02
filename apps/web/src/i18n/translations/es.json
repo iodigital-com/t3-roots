@@ -10210,7 +10210,6 @@
     ]
   ],
   "0d10fae8b000d03a": ["Asignados: ", ["names"]],
-  "42f634397f3960aa": "Mostrar en los detalles del hilo",
   "e3738ef0423ddfe7": "Restablecer al valor predeterminado",
   "6db1a671fe0d556c": "Carga del equipo",
   "a249c54a2e2de3b4": "CPU",
@@ -20105,7 +20104,6 @@
   "ca8b75a7d7d7ce7e": "Duplicar tema",
   "f2043e87a10cb831": "Editar tema",
   "595bdeefcdc9bf31": "Exportar archivo de tema",
-  "fa7d4ad3c25e571f": "Elige qué muestra la tarjeta de detalles del hilo. En la tarjeta, haz clic derecho para ver esta lista o arrastra un elemento para moverlo.",
   "924e03e2b25540c1": "Restablecer los detalles del hilo al valor predeterminado",
   "6376ba05eace0f70": ["Detalles del hilo: ", ["enabled"], " de ", ["total"], " activados"],
   "7d79f3ae32610465": [
@@ -20533,7 +20531,6 @@
   "621bd3cfb98d4ac9": "rojo verde azul naranja adiciones eliminaciones cambios recuentos paleta daltonismo",
   "a85e5014889a9732": "ancho ancho completo columna diseño mensajes cuadro mensaje compositor monitor",
   "43641551d79f7e37": "ancho ancho completo en línea página renderizar gráfico panel artefacto centrado",
-  "817c75fd131771b6": "personalizar mostrar ocultar panel tarjeta entorno editor scripts rama pull request git cambios servidores automatizaciones linaje uso límites 5 horas semanal cuota tokens ventana de contexto",
   "5b0e2687bc15a535": "Filas de hilos de la barra lateral",
   "b5c67211f1634ede": "personalizar diseño barra lateral hilo fila tarjeta línea rama worktree entorno máquina proyecto pull request incidencias terminales agentes ocultar mover",
   "a9c3ac6e1ee4a822": "esfuerzo de razonamiento pensamiento barras gráfico palabra etiqueta nivel cuadro mensaje compositor",
@@ -22226,5 +22223,22 @@
   "6837963e9a802a65": "Carpeta actual",
   "cf13d3cec58613fb": "Sin proyecto",
   "dbdefddd97dbdbac": "Mover hilo",
-  "86d2673a3e6fec19": "Cerrar hilo y registrar horas"
+  "86d2673a3e6fec19": "Cerrar hilo y registrar horas",
+  "8c59f4157cfe1ed4": "Barra de coste, contexto y caché",
+  "e7c2bd5140975202": "Mostrar en el hilo",
+  "d5753540b61b7726": ["Coste: ", ["amount"]],
+  "849885ed04399c09": ["Coste conocido: ", ["amount"], " · total desconocido"],
+  "0917436b5f707c7b": "Coste: desconocido",
+  "bc733016c274b96b": "Contexto: desconocido",
+  "2058212095a4c405": ["Contexto: ", ["used"], " tokens"],
+  "32c3bb9d66ef5793": ["Contexto: ", ["percent"], "% usado"],
+  "918802eb1f3e0d04": "Caché: desconocida",
+  "598f080d95ff8a02": ["Entrada en caché: ", ["tokens"], " tokens"],
+  "298f565608629c26": "Desglose de costes",
+  "e9b9744cb4396133": "Hilo secundario",
+  "f3af0c5029b7f123": "desconocido",
+  "8134e5ae3a1eea51": "Subagente nativo; puede solaparse con el coste del principal",
+  "302ada01ca9323e0": "Costes de sesión facilitados por el proveedor. Los costes ausentes y los subagentes nativos que se solapan hacen que el total sea desconocido.",
+  "8521568b04f7f0f2": "personalizar mostrar ocultar panel tarjeta entorno editor scripts rama pull request git cambios servidores automatizaciones linaje uso límites 5 horas semanal cuota tokens ventana de contexto gasto coste caché",
+  "13c7b4a584c15f91": "Elige qué muestra el hilo. En la tarjeta de detalles, haz clic derecho para ver esta lista o arrastra un elemento para moverlo."
 }
