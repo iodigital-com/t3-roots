@@ -16,7 +16,9 @@ Install and sign in to the [1Password CLI](https://developer.1password.com/docs/
 Credential fields in Settings (provider env vars, source control tokens, usage keys, device host tokens) include a source picker: choose **Value** for a literal value or select your 1Password provider and paste a reference like `op://vault/item/field`.
 
 - Click the check button to verify a reference immediately.
-- T3 Code reads secrets on demand (e.g. when starting a provider). If 1Password is locked, unlock it on the server and click **Refresh** in **Settings → Providers**.
+- To use a variable from a 1Password Environment, enter `op-env://environment-id/VARIABLE` with the Environment's ID and the exact variable name. The selected account must have access to that Environment. Variables with the same name in different Environments stay separate. A missing or empty variable is unreadable; T3 Code never uses a value inherited from the server instead.
+- Environment references require an `op` version that supports `op run --environment`. When running the standalone T3 Code executable, Node must also be available on the server's `PATH`. The desktop app includes its own runtime.
+- T3 Code reads secrets on demand (e.g. when starting a provider). If a secret cannot be read, check the reference and 1Password CLI integration (or unlock 1Password on the server machine), then click **Refresh** in **Settings → Providers**, **Refresh providers** in mobile environment settings, or the **Refresh** button on a thread's provider error. No restart is needed, and T3 Code never replaces a saved credential it cannot read with another login.
 - Removing a secret provider clears fields referencing it in T3 Code without touching 1Password.
 
 ## When an agent asks for a secret
