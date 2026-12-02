@@ -492,6 +492,8 @@ export interface AcpAdapterV2Flavor {
    * `"proxy"` keeps a fixed core set plus `tool_search` and `tool_call` for agents that freeze tools per turn.
    */
   readonly deferMcpTools?: boolean | "proxy";
+  /** Native shell MCP credentials belong to the thread that spawned the process. */
+  readonly processMcpEnvironmentIsThreadScoped?: boolean;
   readonly normalizeSessionUpdate?: (
     notification: EffectAcpSchema.SessionNotification,
   ) => EffectAcpSchema.SessionNotification;
@@ -3711,6 +3713,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         };
         let runtimeScope: Scope.Closeable | undefined;
         let runtime!: AcpSessionRuntime.AcpSessionRuntime["Service"];
+        let runtimeThreadId: ThreadId | null = null;
         let runtimeMcpBridge: AcpMcpOverAcpBridge | undefined;
         yield* Effect.addFinalizer(() =>
           runtimeScope === undefined
@@ -9266,6 +9269,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               Effect.provideService(AgentScope, agentScope),
               Effect.provideService(AgentScopeThreadId, threadId ?? undefined),
             );
+          runtimeThreadId = threadId;
         });
 
         const startAcpRuntime = Effect.fnUntraced(function* (
@@ -9399,6 +9403,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   }
                   yield* quarantineNativeTransportAtGeneration(previousGeneration);
                   runtime = replacementExit.value.replacementRuntime;
+                  runtimeThreadId = threadId;
                   runtimeScope = replacementScope;
                   runtimeMcpBridge = replacementMcpBridge;
                   openAgentRequests = replacementAgentRequests;
@@ -10726,7 +10731,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           threadId: ThreadId | null,
         ) {
           const restartRequired = yield* Ref.get(runtimeRestartRequired);
-          if (!restartRequired) return false;
+          if (
+            !restartRequired &&
+            !(flavor.processMcpEnvironmentIsThreadScoped === true && runtimeThreadId !== threadId)
+          )
+            return false;
           yield* reportStartupPhase("launch");
           yield* restartAcpRuntime(threadId).pipe(
             Effect.onError(() => reportStartupPhase(undefined)),
@@ -12649,7 +12658,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   yield* awaitRuntimeTeardown();
                   useProviderThreadIdentity(forkInput.sourceProviderThread);
                   yield* restartRuntimeAfterTeardownIfRequired(
-                    forkInput.sourceProviderThread.appThreadId,
+                    flavor.processMcpEnvironmentIsThreadScoped === true
+                      ? forkInput.targetThreadId
+                      : forkInput.sourceProviderThread.appThreadId,
                   ).pipe(Effect.ensuring(Effect.suspend(() => reportStartupPhase(undefined))));
                   if (!capabilities.threads.canForkThread) {
                     return yield* new ProviderAdapter.ProviderAdapterProtocolError({

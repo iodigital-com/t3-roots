@@ -44,6 +44,10 @@ import {
   makeAntigravityTextGeneration,
 } from "../../textGeneration/AntigravityTextGeneration.ts";
 import { makeAntigravityAuth, type AntigravityAuth } from "../AntigravityAuth.ts";
+import {
+  readAntigravityPrivateMcp,
+  validateAntigravityPrivateMcp,
+} from "../antigravityMcpSupport.ts";
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
 import { brokenRuntimeError } from "../providerCompatibility.ts";
 import * as AntigravityUsage from "./AntigravityUsage.ts";
@@ -457,6 +461,7 @@ export const AntigravityDriver: ProviderDriver<
 
     const makeRuntime = Effect.fn("AntigravityDriver.makeRuntime")(function* (
       input: AntigravityAdapterV2RuntimeInput,
+      { includePrivateMcp = false }: { includePrivateMcp?: boolean } = {},
     ): Effect.fn.Return<
       AcpSessionRuntime.AcpSessionRuntime["Service"],
       AcpErrors.AcpError | ProviderSetupError,
@@ -471,8 +476,49 @@ export const AntigravityDriver: ProviderDriver<
           ? processEnvironment
           : { ...processEnvironment, ...threadEnvironment },
       );
+      const privateServers = includePrivateMcp
+        ? yield* readAntigravityPrivateMcp(profileDirectory).pipe(
+            Effect.mapError(
+              (cause) =>
+                new ProviderSetupError({
+                  instanceId,
+                  operation: "configure",
+                  detail: cause.message,
+                }),
+            ),
+          )
+        : [];
+      const validate = <T extends AcpSessionRuntime.AcpSessionActivationOptions>(options: T) =>
+        Effect.try({
+          try: () => validateAntigravityPrivateMcp(options, privateServers),
+          catch: () =>
+            new AcpErrors.AcpTransportError({
+              cause: undefined,
+              detail:
+                "A private Antigravity MCP server name conflicts with an existing session server.",
+            }),
+        });
+      const activation = (
+        options?: AcpSessionRuntime.AcpSessionActivationOptions,
+      ): Effect.Effect<
+        AcpSessionRuntime.AcpSessionActivationOptions | undefined,
+        AcpErrors.AcpTransportError
+      > =>
+        options === undefined
+          ? Effect.undefined
+          : validate({
+              ...options,
+              mcpServers: options.mcpServers ?? input.mcpServers ?? [],
+              ...((options.acpMcpServers ?? input.acpMcpServers) === undefined
+                ? {}
+                : { acpMcpServers: options.acpMcpServers ?? input.acpMcpServers! }),
+              ...((options.httpMcpServers ?? input.httpMcpServers) === undefined
+                ? {}
+                : { httpMcpServers: options.httpMcpServers ?? input.httpMcpServers! }),
+            });
+      const validatedInput = privateServers.length ? yield* validate(runtimeInput) : runtimeInput;
       const runtime = yield* makeAntigravityAcpRuntime({
-        ...runtimeInput,
+        ...validatedInput,
         authMethod: auth.authMethod,
         childProcessSpawner: spawner,
         spawn,
@@ -498,6 +544,25 @@ export const AntigravityDriver: ProviderDriver<
       });
       return {
         ...runtime,
+        ...(privateServers.length
+          ? ({
+              loadSession: (sessionId, options) =>
+                activation(options).pipe(
+                  Effect.flatMap((options) => runtime.loadSession(sessionId, options)),
+                ),
+              resumeSession: (sessionId, options) =>
+                activation(options).pipe(
+                  Effect.flatMap((options) => runtime.resumeSession(sessionId, options)),
+                ),
+              forkSession: (sessionId, options, meta) =>
+                activation(options).pipe(
+                  Effect.flatMap((options) => runtime.forkSession(sessionId, options, meta)),
+                ),
+            } satisfies Pick<
+              AcpSessionRuntime.AcpSessionRuntime["Service"],
+              "loadSession" | "resumeSession" | "forkSession"
+            >)
+          : {}),
         setMode: (modeId: string) =>
           runtime.getModeState.pipe(
             Effect.flatMap((modeState) =>
@@ -806,7 +871,7 @@ export const AntigravityDriver: ProviderDriver<
     const orchestrationAdapter = yield* makeAntigravityAdapterV2({
       instanceId,
       selfInvocation,
-      makeRuntime,
+      makeRuntime: (input) => makeRuntime(input, { includePrivateMcp: true }),
       withProcess: authFlow.withProcess,
       defaultModel,
       supportsNativeGoals: provider.snapshot.getSnapshot.pipe(

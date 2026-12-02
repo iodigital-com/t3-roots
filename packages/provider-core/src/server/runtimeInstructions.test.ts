@@ -18,6 +18,18 @@ describe("buildRuntimeInstructions", () => {
     assert.notInclude(instructions, "<pull_request_linking>");
   });
 
+  it("asks Antigravity to write readable answers instead of packing links and pills inline", () => {
+    const instructions = buildRuntimeInstructions({ harness: "antigravity" });
+    assert.include(instructions, "Write short paragraphs");
+    assert.include(instructions, "Use inline code sparingly");
+    assert.include(instructions, "absolute paths on separate lines");
+    assert.notInclude(instructions, "Link every other file");
+
+    const codex = buildRuntimeInstructions({ harness: "Codex" });
+    assert.include(codex, "Link every other file");
+    assert.notInclude(codex, "Use inline code sparingly");
+  });
+
   it("links PRs the agent creates, takes over, or pushes to, and no others", () => {
     const instructions = buildRuntimeInstructions({ harness: "Codex" });
 

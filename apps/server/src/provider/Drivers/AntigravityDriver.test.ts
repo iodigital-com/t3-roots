@@ -31,6 +31,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
@@ -103,6 +104,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     /** Provider status saved by an earlier server run. */
     readonly statusCache?: (instanceId: ProviderInstanceId) => ServerProvider;
     readonly pathRuntime?: boolean;
+    readonly manual?: boolean;
     readonly installState?: ProviderInstallState;
     /** The states an install started by `start` passes through, the first one included. */
     readonly installSteps?: ReadonlyArray<ProviderInstallState>;
@@ -178,7 +180,11 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     failResolution: boolean;
     beforeAcquire: Effect.Effect<void>;
   } = {
-    selected: options.pathRuntime ? { ...first, source: "path", version: null } : first,
+    selected: options.manual
+      ? { ...first, source: "override", version: "1.5.12", managedVersionDirectory: null }
+      : options.pathRuntime
+        ? { ...first, source: "path", version: null }
+        : first,
     failResolution: false,
     beforeAcquire: Effect.void,
   };
@@ -194,6 +200,10 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     forceFileStorage: string | undefined;
     credentialKeys: ReadonlyArray<string>;
     geminiApiKey: string | undefined;
+    mcpEndpoint: string | undefined;
+    mcpAuthorization: string | undefined;
+    mcpNode: string | undefined;
+    threadId: string | undefined;
     agent: boolean;
     handle: ChildProcessSpawner.ChildProcessHandle;
   }> = [];
@@ -255,7 +265,11 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     Effect.gen(function* () {
       if (command._tag !== "StandardCommand")
         return yield* Effect.die("Unexpected process pipeline.");
-      const handle = yield* spawner.spawn(command);
+      const handle = yield* spawner.spawn(
+        options.manual && command.command === controls.selected.executablePath
+          ? ChildProcess.make(nodePath, [mockAgentPath], command.options)
+          : command,
+      );
       const environment = command.options.env ?? {};
       const env = (name: string) => {
         const value = environment[name];
@@ -273,6 +287,10 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
           blockedCredentialKeys.has(key.toUpperCase()),
         ),
         geminiApiKey: env("GEMINI_API_KEY"),
+        mcpEndpoint: env("T3_ACP_MCP_ENDPOINT"),
+        mcpAuthorization: env("T3_ACP_MCP_AUTHORIZATION"),
+        mcpNode: env("T3_ACP_MCP_NODE"),
+        threadId: env("T3CODE_THREAD_ID"),
         agent: agentExecutables.has(command.command),
         handle,
       });
@@ -293,6 +311,13 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     environment: [
       { name: "PATH", value: instancePath },
       { name: "T3_ACP_ANTIGRAVITY", value: "1" },
+      ...(options.manual
+        ? [
+            { name: "T3_ACP_AGENT_VERSION", value: "1.5.12" },
+            { name: "T3_ACP_SESSION_LIFECYCLE", value: "1" },
+            { name: "T3_ACP_MCP_HTTP", value: "1" },
+          ]
+        : []),
       { name: "T3_ACP_REQUEST_LOG_PATH", value: requestLog },
       { name: "GEMINI_API_KEY", value: "must-not-be-used" },
       { name: "google_api_key", value: "must-not-be-used" },
@@ -1128,5 +1153,170 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(levelOf(yield* h.instance.snapshot.getSnapshot, "gemini-test-low")).toBe("high");
         yield* h.assertClosed;
       }),
+  );
+});
+
+it.layer(layerTest, { excludeTestServices: true })("Antigravity private MCP", (it) => {
+  it.effect(
+    "keeps private CLI MCP native on new and resumed/forked sessions while restarting for thread credentials",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          manual: true,
+          environment: [{ name: "T3_ACP_MCP_AUTHORIZATION", value: "Bearer ambient-token" }],
+        });
+        const file = h.path.join(h.profileDirectory, "config", "mcp_config.json");
+        yield* h.fs.makeDirectory(h.path.dirname(file), { recursive: true });
+        const text = JSON.stringify({
+          mcpServers: {
+            privateShared: {
+              command: "node",
+              args: ["roots-mcp.mjs", "fixture"],
+              env: { LANG: "en_GB" },
+            },
+          },
+        });
+        yield* h.fs.writeFileString(file, text);
+        yield* h.refresh();
+        expect(
+          (yield* h.readRequests)
+            .filter((request) => request.method === "session/new")
+            .map((request) => request.params?.mcpServers),
+        ).toEqual([[]]);
+        const threadId = ThreadId.make("private-mcp-thread");
+        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        yield* mcpSessions.set({
+          environmentId: EnvironmentId.make("test-environment"),
+          threadId,
+          providerSessionId: "private-mcp-session",
+          providerInstanceId: h.instance.instanceId,
+          endpoint: "http://127.0.0.1:1234/mcp",
+          authorizationHeader: "Bearer fixture-session",
+          browserToolsAvailable: true,
+        });
+        const modelSelection = { instanceId: h.instance.instanceId, model: "gemini-test-low" };
+        const injected = [
+          {
+            type: "http",
+            name: "t3-code",
+            url: "http://127.0.0.1:1234/mcp",
+            headers: [
+              { name: "Authorization", value: "Bearer fixture-session" },
+              { name: "t3-tool-exposure", value: "deferred-proxy" },
+            ],
+          },
+        ];
+        const providerThread = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const workspace = yield* h.fs.makeTempDirectoryScoped({ prefix: "t3-private-chat-" });
+            const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+              runtimeMode: "approval-required",
+              interactionMode: "default",
+              cwd: workspace,
+            });
+            const session = yield* h.instance.orchestrationAdapter.openSession({
+              threadId,
+              providerSessionId: ProviderSessionId.make("private-mcp-session"),
+              modelSelection,
+              runtimePolicy,
+            });
+            const providerThread = yield* session.ensureThread({
+              threadId,
+              modelSelection,
+              runtimePolicy,
+            });
+            const created = (yield* h.readRequests)
+              .filter((request) => request.method === "session/new")
+              .at(-1);
+            const conversationLaunch = h.launches.at(-1);
+            expect(conversationLaunch?.mcpEndpoint).toBe("http://127.0.0.1:1234/mcp");
+            expect(conversationLaunch?.mcpAuthorization).toBe("Bearer fixture-session");
+            expect(conversationLaunch?.mcpNode).toBeTruthy();
+            expect(conversationLaunch?.threadId).toBe(threadId);
+            expect(h.launches[0]?.mcpAuthorization).toBe("Bearer ambient-token");
+            expect(created?.params?.mcpServers).toEqual(injected);
+            return providerThread;
+          }),
+        );
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const workspace = yield* h.fs.makeTempDirectoryScoped({
+              prefix: "t3-private-restored-",
+            });
+            const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+              runtimeMode: "approval-required",
+              interactionMode: "default",
+              cwd: workspace,
+            });
+            const restoredSession = yield* h.instance.orchestrationAdapter.openSession({
+              threadId,
+              providerSessionId: ProviderSessionId.make("private-mcp-restored-session"),
+              modelSelection,
+              runtimePolicy,
+            });
+            const resumed = yield* restoredSession.resumeThread({
+              providerThread: {
+                ...providerThread,
+                nativeThreadRef: {
+                  ...providerThread.nativeThreadRef!,
+                  nativeId: "native-private-mcp",
+                },
+              },
+              modelSelection,
+              runtimePolicy,
+            });
+            const forkThreadId = ThreadId.make("private-mcp-fork");
+            yield* mcpSessions.set({
+              environmentId: EnvironmentId.make("test-environment"),
+              threadId: forkThreadId,
+              providerSessionId: "private-mcp-fork-session",
+              providerInstanceId: h.instance.instanceId,
+              endpoint: "http://127.0.0.1:1234/fork-mcp",
+              authorizationHeader: "Bearer fixture-fork-session",
+              browserToolsAvailable: true,
+            });
+            yield* restoredSession.forkThread({
+              sourceProviderThread: resumed,
+              targetThreadId: forkThreadId,
+              modelSelection,
+              runtimePolicy,
+            });
+            expect(h.launches.at(-1)?.threadId).toBe(forkThreadId);
+            expect(h.launches.at(-1)?.mcpAuthorization).toBe("Bearer fixture-fork-session");
+            yield* restoredSession.resumeThread({
+              providerThread: resumed,
+              modelSelection,
+              runtimePolicy,
+            });
+            expect(h.launches.at(-1)?.threadId).toBe(threadId);
+            expect(h.launches.at(-1)?.mcpAuthorization).toBe("Bearer fixture-session");
+          }),
+        );
+        const activations = (yield* h.readRequests).filter((request) =>
+          ["session/load", "session/resume", "session/fork"].includes(request.method ?? ""),
+        );
+        expect(activations.map((request) => request.method)).toEqual([
+          "session/resume",
+          "session/fork",
+          "session/resume",
+        ]);
+        expect(activations.map((request) => request.params?.mcpServers)).toEqual([
+          injected,
+          [
+            {
+              ...injected[0],
+              url: "http://127.0.0.1:1234/fork-mcp",
+              headers: [
+                { name: "Authorization", value: "Bearer fixture-fork-session" },
+                { name: "t3-tool-exposure", value: "deferred-proxy" },
+              ],
+            },
+          ],
+          injected,
+        ]);
+        expect(yield* h.fs.readFileString(file)).toBe(text);
+        expect(JSON.stringify(yield* h.readRequests)).not.toContain("must-not-be-used");
+        yield* h.assertClosed;
+      }).pipe(Effect.scoped),
   );
 });

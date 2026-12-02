@@ -9,7 +9,7 @@ import {
   type ServerProviderModel,
   type ServerProviderSlashCommand,
 } from "@t3tools/contracts";
-import { createModelCapabilities } from "@t3tools/shared/model";
+import { createModelCapabilities, readCustomModelEntries } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -97,8 +97,13 @@ export function buildAntigravityModelsFromSession(
   options?: {
     readonly defaultModel?: string | undefined;
     readonly authoritative?: boolean;
+    readonly customModels?: AntigravitySettings["customModels"];
   },
 ): ReadonlyArray<ServerProviderModel> {
+  // A model gateway serves only the configured models; the agent lists more than it can reach.
+  const served = new Set(
+    readCustomModelEntries(options?.customModels ?? []).map((model) => model.slug),
+  );
   const config = setup.configOptions?.find(
     (option) => option.id === "model" || option.category === "model",
   );
@@ -128,6 +133,7 @@ export function buildAntigravityModelsFromSession(
   const names = new Set<string>();
   return entries.flatMap((entry): ServerProviderModel[] => {
     if (!entry.value.trim() || seen.has(entry.value)) return [];
+    if (served.size > 0 && !served.has(entry.value)) return [];
     seen.add(entry.value);
     const baseName = entry.name.trim() ? entry.name : entry.value;
     const name = names.has(baseName) ? `${baseName} (${entry.value})` : baseName;
@@ -462,6 +468,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           models: buildAntigravityModelsFromSession(started.sessionSetupResult, thinkingLevels, {
             defaultModel: defaultModelSlug,
             authoritative,
+            customModels: settings.customModels,
           }),
           supportedRuntimeModes,
           supportsTextGeneration,
@@ -497,6 +504,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     const models = buildAntigravityModelsFromSession({ configOptions }, thinkingLevels, {
       defaultModel: defaultModelSlug,
       authoritative,
+      customModels: settings.customModels,
     });
     yield* SubscriptionRef.updateSome(metadata, (state) => {
       if (state.draft.auth.status !== "authenticated" || Equal.equals(state.draft.models, models)) {
