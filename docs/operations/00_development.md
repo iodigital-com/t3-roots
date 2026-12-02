@@ -15,6 +15,8 @@ On Windows, clone with long paths enabled so `.repos/` checks out cleanly:
 git clone -c core.longpaths=true https://github.com/pingdotgg/t3code.git
 ```
 
+For T3 Roots, use `https://github.com/iodigital-com/t3-roots.git` as the clone URL.
+
 From the repository root:
 
 ```sh
@@ -63,6 +65,7 @@ Restart `vp run dev --share` and open its printed pairing URL once per browser p
 ## Checks
 
 - `vp run check:changed` — CI's fast checks for your branch (format, lint, knip, affected typechecks, nearby tests, and React Compiler coverage).
+- T3 Roots CI runs full suites for affected packages. See the [fork reference](../roots-fork.md) for rebase and release checks.
 - Focused iteration: `vp test run <files>`, `vp lint <files>`, `vp run --filter <pkg> typecheck`, `vp run knip:check`, `vp run lint:mobile`.
 - `apps/web` uses real Chromium (`*.browser.test.{ts,tsx}`) for DOM/React tests (no jsdom) and Node for `*.test.ts`.
 - Typechecking uses `effect-tsgo tsrs --noEmit` (`@effect/tsgo`), not `typescript` (except `apps/marketing` for Astro). On Windows, open the workspace through WSL for VS Code's `.vscode/tsdk/tsgo`.
