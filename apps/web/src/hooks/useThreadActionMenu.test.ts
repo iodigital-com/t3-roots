@@ -28,6 +28,10 @@ const state = vi.hoisted(() => ({
       position: { x: number; y: number },
     ) => Promise<ThreadActionMenuId | null>
   >(),
+  openBridge: vi.fn(async (_input: unknown) => {
+    state.effects.push("open");
+    return true;
+  }),
 }));
 
 function recordEffect(action: string) {
@@ -121,6 +125,7 @@ vi.mock("./useCopyToClipboard", () => ({
 vi.mock("./useHandleNewThread", () => ({
   useNewThreadHandler: () => async () => recordEffect("draft"),
 }));
+vi.mock("./useBridgeWorklog", () => ({ useBridgeWorklog: () => state.openBridge }));
 vi.mock("./useSettings", () => ({
   useClientSettings: (select: (settings: unknown) => unknown) =>
     select({
@@ -175,6 +180,10 @@ beforeEach(() => {
   state.latestRun = null;
   state.completed = deferred<void>();
   state.show.mockReset().mockResolvedValue(null);
+  state.openBridge.mockReset().mockImplementation(async () => {
+    state.effects.push("open");
+    return true;
+  });
 });
 
 describe("thread menu permissions", () => {
@@ -184,6 +193,7 @@ describe("thread menu permissions", () => {
     "delete",
     "pin",
     "settle",
+    "settle-bridge",
     "archive",
     "move-workspace",
   ] as const)("%s rechecks after the native menu closes", async (action) => {
@@ -223,5 +233,25 @@ describe("thread menu mark unread", () => {
     createMenu().openMenu(position);
     const items = state.show.mock.calls[0]![0];
     expect(items.some((item) => item.id === "mark-unread")).toBe(offered);
+  });
+});
+
+describe("settle and book hours", () => {
+  it("opens the editable form before settling, and leaves time blank", async () => {
+    state.granted.add("secondary");
+    state.show.mockResolvedValue("settle-bridge");
+    createMenu().openMenu(position);
+    await state.completed.promise;
+    expect(state.effects).toEqual(["open", "settleThread"]);
+    expect(state.openBridge).toHaveBeenCalledOnce();
+  });
+
+  it("does not settle if opening Bridge fails", async () => {
+    state.granted.add("secondary");
+    state.show.mockResolvedValue("settle-bridge");
+    state.openBridge.mockRejectedValueOnce(new Error("unavailable"));
+    createMenu().openMenu(position);
+    await state.completed.promise;
+    expect(state.effects).toEqual([]);
   });
 });
