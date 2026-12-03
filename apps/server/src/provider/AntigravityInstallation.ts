@@ -697,7 +697,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       version: null,
       managedVersionDirectory: null,
     } satisfies AntigravityExecutable;
-    return source === "override"
+    return source === "override" && !isAntigravityCli(candidate, executablePath)
       ? yield* verifyCustom(selected, executablePath, processEnvironment)
       : selected;
   });
@@ -722,7 +722,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
           version: null,
           managedVersionDirectory: null,
         } satisfies AntigravityExecutable;
-        return source === "override"
+        return source === "override" && !isAntigravityCli(candidate, executablePath)
           ? yield* verifyCustom(selected, executablePath, processEnvironment)
           : selected;
       }
