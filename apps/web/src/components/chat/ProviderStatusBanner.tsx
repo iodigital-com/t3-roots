@@ -160,11 +160,10 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
     setIsRefreshing(true);
     await refreshProviders({
       environmentId,
-      input: {
-        instanceId: status.instanceId,
-        refreshModels: true,
-        ...(status.availability === "unavailable" ? { reloadSecrets: true } : {}),
-      },
+      input:
+        status.availability === "unavailable"
+          ? { refreshModels: true, reloadSecrets: true }
+          : { instanceId: status.instanceId, refreshModels: true },
     });
     refreshingRef.current = false;
     setIsRefreshing(false);

@@ -18,8 +18,66 @@ import {
 } from "../shared/definition.ts";
 
 const ONE_PASSWORD_BINARY = "op";
-// Bounds a read long enough to reach for a fingerprint reader, short enough not to wedge a rebuild.
+// Bounds each prompt long enough to reach for a fingerprint reader, short enough not to wedge a rebuild.
 const READ_TIMEOUT = Duration.seconds(45);
+
+type OnePasswordFailureCategory =
+  | "app_unavailable"
+  | "cli_integration_disabled"
+  | "cancelled"
+  | "not_signed_in"
+  | "timeout"
+  | "unknown";
+
+interface OnePasswordFailure {
+  readonly category: OnePasswordFailureCategory;
+  readonly fatal: boolean;
+  readonly message?: string | undefined;
+}
+
+const FAILURE_MESSAGES: Readonly<Record<Exclude<OnePasswordFailureCategory, "unknown">, string>> = {
+  app_unavailable:
+    "1Password desktop app is not running or CLI integration is off. Start and unlock 1Password, then refresh providers.",
+  cli_integration_disabled:
+    "1Password CLI integration is disabled. Enable it in 1Password Settings → Developer, then refresh providers.",
+  cancelled:
+    "1Password approval was cancelled. Approve the prompt in 1Password, then refresh providers.",
+  not_signed_in:
+    "1Password CLI is not signed in to the configured account. Unlock 1Password and check CLI integration, then refresh providers.",
+  timeout:
+    "1Password did not answer in time (check for a waiting prompt in the system tray). Unlock 1Password, then refresh providers.",
+};
+
+// Classify `op` stderr into a fixed safe category without ever returning raw CLI output.
+const classifyOnePasswordStderr = (stderr: string): OnePasswordFailure => {
+  if (
+    /cannot connect to 1password app|make sure it is running|could not connect to 1password/i.test(
+      stderr,
+    )
+  ) {
+    return { category: "app_unavailable", fatal: true, message: FAILURE_MESSAGES.app_unavailable };
+  }
+  if (/cli integration|desktop app integration/i.test(stderr)) {
+    return {
+      category: "cli_integration_disabled",
+      fatal: true,
+      message: FAILURE_MESSAGES.cli_integration_disabled,
+    };
+  }
+  if (/cancel(?:led|ed)|dismissed|denied|user rejected|aborted/i.test(stderr)) {
+    return { category: "cancelled", fatal: true, message: FAILURE_MESSAGES.cancelled };
+  }
+  if (/not signed in|no accounts|account .* not found/i.test(stderr)) {
+    return { category: "not_signed_in", fatal: true, message: FAILURE_MESSAGES.not_signed_in };
+  }
+  return { category: "unknown", fatal: false };
+};
+
+const TIMEOUT_FAILURE: OnePasswordFailure = {
+  category: "timeout",
+  fatal: true,
+  message: FAILURE_MESSAGES.timeout,
+};
 
 // On Windows, 1Password refuses to show its approval prompt to `op` started by the desktop app's
 // Electron backend (`promptError`), but shows it when native Node starts `op`. The bridge only
@@ -166,32 +224,38 @@ const readEnvironment = Effect.fn("OnePasswordDriver.readEnvironment")(function*
   );
   const decoded = parseCaptureValues(result.stdout);
   if (result.code !== 0 || Option.isNone(decoded)) {
+    const failure = classifyOnePasswordStderr(result.stderr);
     yield* Effect.logWarning("Could not read 1Password Environments", {
       stage: "environment",
       exitCode: result.code,
       environments: environments.length,
+      reason: failure.category,
     });
-    return undefined;
+    return { failure } as const;
   }
   const values = decoded.value;
-  if (Object.keys(values).length !== names.length) return undefined;
+  if (Object.keys(values).length !== names.length)
+    return { failure: { category: "unknown", fatal: false } } as const;
   const captured = new Map<string, string | undefined>();
   for (const name of names) {
-    if (!Object.hasOwn(values, name)) return undefined;
+    if (!Object.hasOwn(values, name))
+      return { failure: { category: "unknown", fatal: false } } as const;
     const value = values[name];
     if (value === null) {
       captured.set(name, undefined);
       continue;
     }
     if (typeof value !== "string" || !nonEmpty(value) || value.startsWith("op://"))
-      return undefined;
+      return { failure: { category: "unknown", fatal: false } } as const;
     captured.set(name, value);
   }
-  return new Map(
-    [...variables, ...selected].map(
-      ({ name, reference }) => [reference, captured.get(name)] as const,
+  return {
+    values: new Map(
+      [...variables, ...selected].map(
+        ({ name, reference }) => [reference, captured.get(name)] as const,
+      ),
     ),
-  );
+  } as const;
 }, Effect.scoped);
 
 const readOne = Effect.fn("OnePasswordDriver.readOne")(function* (
@@ -200,13 +264,15 @@ const readOne = Effect.fn("OnePasswordDriver.readOne")(function* (
 ) {
   const result = yield* runOnePassword(["read", `--account=${account}`, "--no-newline", reference]);
   if (result.code !== 0) {
+    const failure = classifyOnePasswordStderr(result.stderr);
     yield* Effect.logWarning("Could not read secret from 1Password", {
       stage: "read",
       exitCode: result.code,
+      reason: failure.category,
     });
-    return undefined;
+    return { failure } as const;
   }
-  return nonEmpty(result.stdout);
+  return { value: nonEmpty(result.stdout) } as const;
 });
 
 // One `op inject` costs one unlock for every reference in the template. `op` ignores piped stdin
@@ -232,14 +298,16 @@ const readTogether = Effect.fn("OnePasswordDriver.readTogether")(function* (
     trailing === undefined ||
     trailing.trim().length > 0
   ) {
+    const failure = classifyOnePasswordStderr(result.stderr);
     yield* Effect.logWarning("Could not batch-read secrets from 1Password", {
       stage: "inject",
       exitCode: result.code,
       references: references.length,
+      reason: failure.category,
     });
-    return undefined;
+    return { failure } as const;
   }
-  return values.map(nonEmpty);
+  return { values: values.map(nonEmpty) } as const;
 }, Effect.scoped);
 
 const recover = <A, E extends { readonly _tag: string }, R>(
@@ -261,65 +329,86 @@ const readItems = Effect.fn("OnePasswordDriver.readItems")(function* (
 ) {
   if (references.length > 1) {
     const together = yield* recover("inject", readTogether(account, references));
-    if (together !== undefined) {
-      for (const [index, reference] of references.entries()) values.set(reference, together[index]);
+    if (together && "values" in together) {
+      for (const [index, reference] of references.entries())
+        values.set(reference, together.values[index]);
+      return undefined;
+    }
+    if (together?.failure.fatal) return together.failure;
+  }
+  for (const reference of references) {
+    const single = yield* recover("read", readOne(account, reference));
+    if (single && "value" in single) {
+      values.set(reference, single.value);
+      continue;
+    }
+    values.set(reference, undefined);
+    if (single?.failure.fatal) return single.failure;
+  }
+  return undefined;
+});
+
+const readWithDiagnostics = Effect.fn("OnePasswordDriver.read")(function* (
+  { account }: { readonly account: OnePasswordAccount },
+  references: ReadonlyArray<string>,
+) {
+  const environments = new Map<string, Set<string>>();
+  const items = new Set<string>();
+  for (const reference of references) {
+    const parsed = parseEnvironmentReference(reference);
+    if (!parsed) {
+      items.add(reference);
+      continue;
+    }
+    const variables = environments.get(parsed.environmentId) ?? new Set<string>();
+    variables.add(parsed.variable);
+    environments.set(parsed.environmentId, variables);
+  }
+  const values = new Map<string, string | undefined>();
+  let fatalFailure: OnePasswordFailure | undefined;
+  // One deadline covers every Environment, the batch and the fallback; a reference not read by
+  // then is unreadable.
+  const outcome = yield* Effect.gen(function* () {
+    if (environments.size === 0) {
+      fatalFailure = yield* readItems(account, references, values);
       return;
     }
+    const selectedVariables = [...environments.values()].flatMap((variables) => [...variables]);
+    let includeItems = true;
+    for (const group of groupWithoutOverlap(environments)) {
+      const attachedItems = includeItems ? [...items] : [];
+      includeItems = false;
+      const captured = yield* recover(
+        "environment",
+        readEnvironment(account, group, attachedItems, selectedVariables),
+      );
+      if (captured && "values" in captured) {
+        for (const [reference, value] of captured.values) values.set(reference, value);
+      } else if (captured?.failure.fatal) {
+        fatalFailure = captured.failure;
+        break;
+      } else if (attachedItems.length > 0) {
+        fatalFailure = yield* readItems(account, attachedItems, values);
+        if (fatalFailure?.fatal) break;
+      }
+    }
+  }).pipe(Effect.timeoutOption(READ_TIMEOUT));
+  if (Option.isNone(outcome)) {
+    yield* Effect.logWarning("1Password did not answer in time", {
+      references: references.length,
+    });
+    fatalFailure ??= TIMEOUT_FAILURE;
   }
-  yield* Effect.forEach(
-    references,
-    (reference) =>
-      recover("read", readOne(account, reference)).pipe(
-        Effect.map((value) => {
-          values.set(reference, value);
-        }),
-      ),
-    { discard: true },
-  );
+  return {
+    values: references.map((reference) => values.get(reference)),
+    ...(fatalFailure?.message ? { error: fatalFailure.message } : {}),
+  };
 });
 
 export const driver = defineSecretProviderDriver({
   kind: definition.kind,
   definition,
-  read: Effect.fn("OnePasswordDriver.read")(function* ({ account }, references) {
-    const environments = new Map<string, Set<string>>();
-    const items = new Set<string>();
-    for (const reference of references) {
-      const parsed = parseEnvironmentReference(reference);
-      if (!parsed) {
-        items.add(reference);
-        continue;
-      }
-      const variables = environments.get(parsed.environmentId) ?? new Set<string>();
-      variables.add(parsed.variable);
-      environments.set(parsed.environmentId, variables);
-    }
-    // One deadline covers every Environment, the batch and the fallback; a reference not read by
-    // then is unreadable.
-    const values = new Map<string, string | undefined>();
-    const outcome = yield* Effect.gen(function* () {
-      if (environments.size === 0) return yield* readItems(account, references, values);
-      const selectedVariables = [...environments.values()].flatMap((variables) => [...variables]);
-      let includeItems = true;
-      for (const group of groupWithoutOverlap(environments)) {
-        const attachedItems = includeItems ? [...items] : [];
-        includeItems = false;
-        const captured = yield* recover(
-          "environment",
-          readEnvironment(account, group, attachedItems, selectedVariables),
-        );
-        if (captured !== undefined) {
-          for (const [reference, value] of captured) values.set(reference, value);
-        } else if (attachedItems.length > 0) {
-          yield* readItems(account, attachedItems, values);
-        }
-      }
-    }).pipe(Effect.timeoutOption(READ_TIMEOUT));
-    if (Option.isNone(outcome)) {
-      yield* Effect.logWarning("1Password did not answer in time", {
-        references: references.length,
-      });
-    }
-    return references.map((reference) => values.get(reference));
-  }),
+  read: (config, references) =>
+    readWithDiagnostics(config, references).pipe(Effect.map((result) => result.values)),
+  readWithDiagnostics,
 });

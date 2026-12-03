@@ -27,6 +27,10 @@ export class SecretResolver extends Context.Service<
     readonly invalidate: (references?: ReadonlyArray<SecretReference>) => Effect.Effect<void>;
     /** The name the user gave a secret provider, or its id when it has none or is gone. */
     readonly label: (provider: SecretReference["provider"]) => Effect.Effect<string>;
+    /** Sanitized reason from the last failed read for this secret provider, if any. */
+    readonly lastError?: (
+      provider: SecretReference["provider"],
+    ) => Effect.Effect<string | undefined>;
   }
 >()("@t3tools/secret-provider-core/server/SecretResolver") {}
 
@@ -59,6 +63,7 @@ export const make = Effect.fn("SecretResolver.make")(function* (options: {
     ]),
   );
   const cache = new Map<string, CachedSecret>();
+  const lastErrors = new Map<string, string>();
   const semaphore = yield* Semaphore.make(1);
 
   // Only a provider this build can read is cached; anything else fails fast and is checked again
@@ -126,10 +131,14 @@ export const make = Effect.fn("SecretResolver.make")(function* (options: {
           wanted.set(reference.provider, group);
         });
         const answered = new Map<string, string | undefined>();
-        for (const { plan, byReference } of wanted.values()) {
-          const values = yield* plan.driver.read(plan.config, [...byReference.keys()]);
+        for (const [providerId, { plan, byReference }] of wanted.entries()) {
+          const result = plan.driver.readWithDiagnostics
+            ? yield* plan.driver.readWithDiagnostics(plan.config, [...byReference.keys()])
+            : { values: yield* plan.driver.read(plan.config, [...byReference.keys()]) };
+          if (result.error) lastErrors.set(providerId, result.error);
+          else lastErrors.delete(providerId);
           [...byReference.values()].forEach((sameReference, index) => {
-            const value = values[index];
+            const value = result.values[index];
             const readable = value !== undefined && value.trim() !== "";
             for (const reference of sameReference) {
               answered.set(cacheKey(reference), value);
@@ -149,8 +158,15 @@ export const make = Effect.fn("SecretResolver.make")(function* (options: {
   const invalidate: SecretResolver["Service"]["invalidate"] = (references) =>
     semaphore.withPermits(1)(
       Effect.sync(() => {
-        if (references === undefined) cache.clear();
-        else for (const reference of references) cache.delete(cacheKey(reference));
+        if (references === undefined) {
+          cache.clear();
+          lastErrors.clear();
+        } else {
+          for (const reference of references) {
+            cache.delete(cacheKey(reference));
+            lastErrors.delete(reference.provider);
+          }
+        }
       }),
     );
 
@@ -163,7 +179,10 @@ export const make = Effect.fn("SecretResolver.make")(function* (options: {
       ),
     );
 
-  return SecretResolver.of({ read, invalidate, label });
+  const lastError = (provider: SecretReference["provider"]) =>
+    Effect.sync(() => lastErrors.get(provider));
+
+  return SecretResolver.of({ read, invalidate, label, lastError });
 });
 
 export const layer = (options: Parameters<typeof make>[0]) =>

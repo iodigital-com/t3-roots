@@ -544,12 +544,53 @@ describe("1Password driver", () => {
   it.effect("does not retry an Environment capture after it times out", () => {
     const op = fakeOp(() => ({ hang: true, stdout: "unmasked", stderr: "unmasked" }));
     return Effect.gen(function* () {
-      const reading = yield* driver
-        .read({ account }, ["op-env://env-a/API_KEY", "op://Private/OpenAI/credential"])
-        .pipe(Effect.forkChild);
+      const reading = yield* driver.readWithDiagnostics!({ account }, [
+        "op-env://env-a/API_KEY",
+        "op://Private/OpenAI/credential",
+      ]).pipe(Effect.forkChild);
       yield* Deferred.await(op.spawned);
       yield* TestClock.adjust("1 minute");
-      assert.deepStrictEqual(yield* Fiber.join(reading), [undefined, undefined]);
+      const result = yield* Fiber.join(reading);
+      assert.deepStrictEqual(result.values, [undefined, undefined]);
+      assert.match(result.error ?? "", /did not answer in time/i);
+      assert.strictEqual(op.invocations.length, 1);
+    }).pipe(Effect.provide(op.layer));
+  });
+
+  it.effect(
+    "short-circuits and reports a clear error when 1Password desktop is not running",
+    () => {
+      const op = fakeOp(() => ({
+        code: 1,
+        stderr:
+          "[ERROR] connecting to desktop app: cannot connect to 1Password app, make sure it is running (sensitive-noise)",
+      }));
+      return Effect.gen(function* () {
+        const result = yield* driver.readWithDiagnostics!({ account }, [
+          "op-env://env-a/API_KEY",
+          "op://Private/OpenAI/credential",
+          "op://Private/GitLab/token",
+        ]);
+        assert.deepStrictEqual(result.values, [undefined, undefined, undefined]);
+        assert.match(result.error ?? "", /1Password desktop app is not running/i);
+        assert.isFalse(/sensitive-noise/.test(result.error ?? ""));
+        assert.strictEqual(op.invocations.length, 1);
+      }).pipe(Effect.provide(op.layer));
+    },
+  );
+
+  it.effect("short-circuits when approval is cancelled", () => {
+    const op = fakeOp(() => ({
+      code: 1,
+      stderr: "[ERROR] authorization cancelled by user",
+    }));
+    return Effect.gen(function* () {
+      const result = yield* driver.readWithDiagnostics!({ account }, [
+        "op://Private/OpenAI/credential",
+        "op://Private/GitLab/token",
+      ]);
+      assert.deepStrictEqual(result.values, [undefined, undefined]);
+      assert.match(result.error ?? "", /approval was cancelled/i);
       assert.strictEqual(op.invocations.length, 1);
     }).pipe(Effect.provide(op.layer));
   });
