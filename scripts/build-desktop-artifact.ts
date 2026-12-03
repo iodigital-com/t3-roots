@@ -1064,8 +1064,8 @@ export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type)
   ];
 }
 
-// Preserve the 80-file compact payload budget plus 22 prepared bytecode files; every file counts.
-export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 102;
+// Preserve the compact payload budget plus prepared bytecode and v0.1.14 Windows desktop files.
+export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 115;
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
 export const WINDOWS_SERVER_EXTRA_RESOURCES = [
   {

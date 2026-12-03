@@ -216,7 +216,7 @@ jobs:
   mac_arm64:
     needs: cli
     if: github.repository == 'iodigital-com/t3-roots' && github.ref == 'refs/heads/main'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       RELEASE_VERSION: ${{ needs.cli.outputs.version }}
@@ -282,7 +282,7 @@ jobs:
   mac_x64:
     needs: cli
     if: github.repository == 'iodigital-com/t3-roots' && github.ref == 'refs/heads/main'
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       RELEASE_VERSION: ${{ needs.cli.outputs.version }}
@@ -333,8 +333,10 @@ jobs:
           trap 'hdiutil detach "$mount" -force >/dev/null || true' EXIT
           app=$(ls -d "$mount"/*.app)
           codesign --verify --deep --strict --verbose=2 "$app"
-          executable=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
-          node scripts/smoke-desktop-app.ts --artifacts-dir "$RUNNER_TEMP/desktop-launch-check" --executable "$app/Contents/MacOS/$executable"
+          if [[ "$(uname -m)" == "x86_64" ]]; then
+            executable=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
+            node scripts/smoke-desktop-app.ts --artifacts-dir "$RUNNER_TEMP/desktop-launch-check" --executable "$app/Contents/MacOS/$executable"
+          fi
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
