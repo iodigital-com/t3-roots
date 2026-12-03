@@ -90,6 +90,11 @@ const makeHarness = Effect.fn("AntigravityRuntimeHealthTest.makeHarness")(functi
     baseDir: root,
     releaseAsset: null,
     updateChecksEnabled: Effect.succeed(false),
+    validateExternal: () =>
+      fs.readFileString(versionFile).pipe(
+        Effect.map((version) => version.trim()),
+        Effect.orElseSucceed(() => "1.5.12"),
+      ),
   });
   const instance = yield* AntigravityDriver.create({
     instanceId: ProviderInstanceId.make(path.basename(root)),
@@ -154,7 +159,7 @@ it.layer(layerTest)("external Antigravity runtime health", (it) => {
         const snapshot = yield* h.check;
         expect(snapshot.status).toBe(expectedStatus);
         if (upgrade === "in-place upgrade" || upgrade === "symlink retarget") {
-          expect(snapshot.version).toBeNull();
+          expect(snapshot.version).toBe(source === "override" ? "1.5.12" : null);
         }
         if (upgrade === "handshake without a version") {
           expect(snapshot).toMatchObject({ version: "1.5.0", message: refused.detail });

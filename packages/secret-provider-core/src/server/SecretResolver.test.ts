@@ -225,4 +225,37 @@ describe("SecretResolver", () => {
       assert.strictEqual(reads.length, 0);
     }).pipe(Effect.provide(resolverLayer(driver, () => providers)));
   });
+
+  it.effect("tracks and clears diagnostic errors per provider", () => {
+    let fail = true;
+    const driver = defineSecretProviderDriver({
+      kind: FAKE_KIND,
+      definition: defineSecretProvider({
+        kind: FAKE_KIND,
+        label: "Fake",
+        configSchema: FakeConfig,
+        isReference: (reference) => reference.startsWith("fake://"),
+        referencePlaceholder: "fake://item",
+        invalidReferenceMessage: "Use fake://item.",
+      }),
+      read: (_, references) => Effect.succeed(references.map(() => (fail ? undefined : "sk-live"))),
+      readWithDiagnostics: (_, references) =>
+        Effect.succeed(
+          fail
+            ? { values: references.map(() => undefined), error: "Desktop app is not running." }
+            : { values: references.map(() => "sk-live") },
+        ),
+    });
+    return Effect.gen(function* () {
+      const resolver = yield* SecretResolver.SecretResolver;
+      const token = ref("fake://openai");
+
+      assert.deepStrictEqual(yield* resolver.read([token]), [undefined]);
+      assert.strictEqual(yield* resolver.lastError!(personal), "Desktop app is not running.");
+
+      fail = false;
+      assert.deepStrictEqual(yield* resolver.read([token], { fresh: true }), ["sk-live"]);
+      assert.strictEqual(yield* resolver.lastError!(personal), undefined);
+    }).pipe(Effect.provide(resolverLayer(driver)));
+  });
 });

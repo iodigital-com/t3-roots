@@ -525,7 +525,9 @@ export const AntigravityDriver: ProviderDriver<
       }).pipe(Effect.provideService(SecureRandom.SecureRandom, random));
       const startCompatible = Effect.fn("AntigravityDriver.startCompatible")(function* () {
         // A launcher can select a different runtime based on the thread's environment.
-        const observeVersion = executable.version === null && threadEnvironment === undefined;
+        const observeVersion =
+          (executable.version === null || executable.source === "override") &&
+          threadEnvironment === undefined;
         const attempt = observeVersion ? ++nextExternalAttempt : 0;
         const identity = observeVersion
           ? yield* externalExecutableIdentity(executable.executablePath)
@@ -766,8 +768,10 @@ export const AntigravityDriver: ProviderDriver<
         ),
       );
       const previousRejection = rejectedExternalRuntime;
+      const tracksExternalRejection =
+        executable.version === null || executable.source === "override";
       const identity =
-        executable.version === null && previousRejection
+        tracksExternalRejection && previousRejection
           ? yield* externalExecutableIdentity(executable.executablePath)
           : undefined;
       const rememberedVersion =
@@ -781,10 +785,10 @@ export const AntigravityDriver: ProviderDriver<
         rememberedVersion === undefined
           ? previousRejection.version
           : undefined;
-      if (invalidatedVersion !== undefined || executable.version !== null) {
+      if (invalidatedVersion !== undefined || !tracksExternalRejection) {
         rejectedExternalRuntime = undefined;
       }
-      const version = executable.version ?? rememberedVersion;
+      const version = rememberedVersion ?? executable.version;
       if (version) {
         const refused = yield* runtimeIncompatibility(executable, version);
         if (refused) {

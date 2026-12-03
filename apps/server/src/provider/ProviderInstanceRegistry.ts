@@ -364,6 +364,10 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
   // Starting with a blank credential would fail later with a less useful error, or fall back to
   // whatever the server inherited.
   if (unreadable.length > 0) {
+    const secretResolver = yield* SecretResolver.SecretResolver;
+    const providerError = secretResolver.lastError
+      ? yield* secretResolver.lastError(unreadable[0]!.reference.provider)
+      : undefined;
     return {
       kind: "unavailable" as const,
       secretsUnreadable: true as const,
@@ -373,11 +377,13 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
         displayName: entry.displayName,
         accentColor: entry.accentColor,
         enabled: true,
-        reason: `Could not read ${unreadable.map(({ name }) => name).join(", ")} from its secret provider. ${
-          unreadable.some(({ reference }) => /^op(?:-env)?:\/\//.test(reference.reference))
-            ? "Check the reference and 1Password CLI integration. If using the desktop app, start and unlock it. Then refresh providers in Settings."
-            : "Check the reference and unlock the secret provider, then refresh providers in Settings."
-        }`,
+        reason: providerError
+          ? `Could not read ${unreadable.map(({ name }) => name).join(", ")}: ${providerError}`
+          : `Could not read ${unreadable.map(({ name }) => name).join(", ")} from its secret provider. ${
+              unreadable.some(({ reference }) => /^op(?:-env)?:\/\//.test(reference.reference))
+                ? "Check the reference and 1Password CLI integration. If using the desktop app, start and unlock it. Then refresh providers in Settings."
+                : "Check the reference and unlock the secret provider, then refresh providers in Settings."
+            }`,
       }),
     };
   }
@@ -614,6 +620,8 @@ export const makeProviderInstanceRegistry = Effect.fn(
   readonly configMap: ProviderInstanceConfigMap;
   /** A reason to show instead of running a driver, such as an administrator's policy. */
   readonly blockedReason?: BlockedReason | undefined;
+  /** Additional settings secrets (such as source control tokens) to batch into the startup read. */
+  readonly extraStartupReferences?: ReadonlyArray<SecretReference> | undefined;
 }): Effect.fn.Return<
   {
     readonly registry: ProviderInstanceRegistry["Service"];
@@ -758,13 +766,18 @@ export const makeProviderInstanceRegistry = Effect.fn(
       Effect.provideContext(driverContext),
     ),
   );
-  const startupReferences = yield* Effect.filter(Object.entries(input.configMap), ([, entry]) =>
-    secretReferencesOf(driversById, entry).length > 0
-      ? isEntryEnabled(driversById, entry)
-      : Effect.succeed(false),
-  ).pipe(
-    Effect.map((targets) => targets.flatMap(([, entry]) => secretReferencesOf(driversById, entry))),
-  );
+  const startupReferences = [
+    ...(yield* Effect.filter(Object.entries(input.configMap), ([, entry]) =>
+      secretReferencesOf(driversById, entry).length > 0
+        ? isEntryEnabled(driversById, entry)
+        : Effect.succeed(false),
+    ).pipe(
+      Effect.map((targets) =>
+        targets.flatMap(([, entry]) => secretReferencesOf(driversById, entry)),
+      ),
+    )),
+    ...(input.extraStartupReferences ?? []),
+  ];
   if (startupReferences.length > 0) {
     // The read waits outside the lock so other mutations are not held for a vault prompt; a
     // configuration saved meanwhile has already reconciled itself.
@@ -812,6 +825,7 @@ export const layer = <R>(input: {
   readonly drivers: ReadonlyArray<AnyProviderDriver<R>>;
   readonly configMap: ProviderInstanceConfigMap;
   readonly blockedReason?: BlockedReason | undefined;
+  readonly extraStartupReferences?: ReadonlyArray<SecretReference> | undefined;
 }): Layer.Layer<
   ProviderInstanceRegistry | ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator,
   never,

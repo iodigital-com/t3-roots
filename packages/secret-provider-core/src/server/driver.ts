@@ -13,6 +13,11 @@ export type SecretProviderDriverServices =
   | FileSystem.FileSystem
   | SecureRandom.SecureRandom;
 
+export interface SecretProviderReadResult {
+  readonly values: ReadonlyArray<string | undefined>;
+  readonly error?: string | undefined;
+}
+
 export interface SecretProviderDriver {
   readonly kind: SecretProviderKind;
   readonly definition: SecretProviderDefinition;
@@ -24,6 +29,10 @@ export interface SecretProviderDriver {
     config: unknown,
     references: ReadonlyArray<string>,
   ) => Effect.Effect<ReadonlyArray<string | undefined>, never, SecretProviderDriverServices>;
+  readonly readWithDiagnostics?: (
+    config: unknown,
+    references: ReadonlyArray<string>,
+  ) => Effect.Effect<SecretProviderReadResult, never, SecretProviderDriverServices>;
 }
 
 export const defineSecretProviderDriver = <Config>(driver: {
@@ -33,6 +42,10 @@ export const defineSecretProviderDriver = <Config>(driver: {
     config: Config,
     references: ReadonlyArray<string>,
   ) => Effect.Effect<ReadonlyArray<string | undefined>, never, SecretProviderDriverServices>;
+  readonly readWithDiagnostics?: (
+    config: Config,
+    references: ReadonlyArray<string>,
+  ) => Effect.Effect<SecretProviderReadResult, never, SecretProviderDriverServices>;
 }): SecretProviderDriver => {
   const isConfig = Schema.is(driver.definition.configSchema);
   return {
@@ -42,5 +55,13 @@ export const defineSecretProviderDriver = <Config>(driver: {
       isConfig(config)
         ? driver.read(config, references)
         : Effect.succeed(references.map(() => undefined)),
+    ...(driver.readWithDiagnostics
+      ? {
+          readWithDiagnostics: (config, references) =>
+            isConfig(config)
+              ? driver.readWithDiagnostics!(config, references)
+              : Effect.succeed({ values: references.map(() => undefined) }),
+        }
+      : {}),
   };
 };
