@@ -16,17 +16,9 @@ module.exports = async ({ appOutDir, electronPlatformName, arch, packager }) => 
     return;
   }
   const targetArch = ["ia32", "x64", "armv7l", "arm64", "universal"][arch];
-  const runsWithRosetta =
-    electronPlatformName === "darwin" &&
-    process.platform === "darwin" &&
-    process.arch === "arm64" &&
-    targetArch === "x64";
-  if (
-    electronPlatformName !== process.platform ||
-    (targetArch !== process.arch && !runsWithRosetta)
-  ) {
+  if (electronPlatformName !== process.platform || targetArch !== process.arch) {
     console.log(
-      `[server-compile-cache] Skipping unexecutable target ${electronPlatformName}/${targetArch}`,
+      `[server-compile-cache] Skipping unexecutable or cross-arch target ${electronPlatformName}/${targetArch}`,
     );
     return;
   }
