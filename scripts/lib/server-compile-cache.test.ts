@@ -8,6 +8,7 @@ import { cacheKey, seedPreparedCache } from "./server-compile-cache.ts";
 
 it.each([
   { platform: "freebsd", hostArch: "x64", arch: 1, reason: "unsupported target freebsd" },
+  { platform: "darwin", hostArch: "arm64", arch: 1, reason: "unexecutable target darwin/x64" },
   { platform: "linux", hostArch: "x64", arch: 3, reason: "unexecutable target linux/arm64" },
   { platform: "linux", hostArch: "arm64", arch: 1, reason: "unexecutable target linux/x64" },
   { platform: "darwin", hostArch: "arm64", arch: 3, reason: "untrusted bundle", untrusted: true },
@@ -36,12 +37,12 @@ it.each([
   },
 );
 
-// macOS runs on an ARM64 host to exercise the Rosetta build-host check.
+// Native builds prepare the server compile cache.
 it.each([
   {
     platform: "darwin",
     hostArch: "arm64",
-    arch: 1,
+    arch: 3,
     resources: "Fixture.app/Contents/Resources",
     executable: "Fixture.app/Contents/MacOS/Fixture",
   },
