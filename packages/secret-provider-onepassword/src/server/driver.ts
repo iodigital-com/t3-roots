@@ -24,6 +24,7 @@ const READ_TIMEOUT = Duration.seconds(45);
 type OnePasswordFailureCategory =
   | "app_unavailable"
   | "cli_integration_disabled"
+  | "authorization_failed"
   | "cancelled"
   | "not_signed_in"
   | "timeout"
@@ -40,6 +41,8 @@ const FAILURE_MESSAGES: Readonly<Record<Exclude<OnePasswordFailureCategory, "unk
     "1Password desktop app is not running or CLI integration is off. Start and unlock 1Password, then refresh providers.",
   cli_integration_disabled:
     "1Password CLI integration is disabled. Enable it in 1Password Settings → Developer, then refresh providers.",
+  authorization_failed:
+    "1Password authorization failed or was not approved. Unlock 1Password and approve the prompt, then refresh providers.",
   cancelled:
     "1Password approval was cancelled. Approve the prompt in 1Password, then refresh providers.",
   not_signed_in:
@@ -66,6 +69,20 @@ const classifyOnePasswordStderr = (stderr: string): OnePasswordFailure => {
   }
   if (/cancel(?:led|ed)|dismissed|denied|user rejected|aborted/i.test(stderr)) {
     return { category: "cancelled", fatal: true, message: FAILURE_MESSAGES.cancelled };
+  }
+  if (/timed?\s*out|deadline/i.test(stderr)) {
+    return { category: "timeout", fatal: true, message: FAILURE_MESSAGES.timeout };
+  }
+  if (
+    /prompterror|biometric|authorization|authorizing|touch id|windows hello|account is locked|vault is locked|unlock/i.test(
+      stderr,
+    )
+  ) {
+    return {
+      category: "authorization_failed",
+      fatal: true,
+      message: FAILURE_MESSAGES.authorization_failed,
+    };
   }
   if (/not signed in|no accounts|account .* not found/i.test(stderr)) {
     return { category: "not_signed_in", fatal: true, message: FAILURE_MESSAGES.not_signed_in };
@@ -224,7 +241,16 @@ const readEnvironment = Effect.fn("OnePasswordDriver.readEnvironment")(function*
   );
   const decoded = parseCaptureValues(result.stdout);
   if (result.code !== 0 || Option.isNone(decoded)) {
-    const failure = classifyOnePasswordStderr(result.stderr);
+    const classified = classifyOnePasswordStderr(result.stderr);
+    // `op run` exits with code 9 when 1Password rejects or fails to authorize before running the child.
+    const failure: OnePasswordFailure =
+      !classified.fatal && result.code === 9
+        ? {
+            category: "authorization_failed",
+            fatal: true,
+            message: FAILURE_MESSAGES.authorization_failed,
+          }
+        : classified;
     yield* Effect.logWarning("Could not read 1Password Environments", {
       stage: "environment",
       exitCode: result.code,

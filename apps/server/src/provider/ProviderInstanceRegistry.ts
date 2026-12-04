@@ -675,6 +675,7 @@ export const makeProviderInstanceRegistry = Effect.fn(
     function* (
       select: (rawInstanceId: string, entry: ProviderInstanceConfig) => boolean,
       checked?: CheckedSecret,
+      includeExtraReferences = false,
     ) {
       const configMap = yield* Ref.get(configMapRef);
       const targets = yield* Effect.filter(Object.entries(configMap), ([rawInstanceId, entry]) =>
@@ -682,13 +683,18 @@ export const makeProviderInstanceRegistry = Effect.fn(
           ? isEntryEnabled(driversById, entry)
           : Effect.succeed(false),
       );
-      if (targets.length === 0) return [];
+      const extraReferences = includeExtraReferences ? (input.extraStartupReferences ?? []) : [];
+      if (targets.length === 0 && extraReferences.length === 0) return [];
       if (checked === undefined) {
         const resolver = yield* SecretResolver.SecretResolver;
-        const references = targets.flatMap(([, entry]) => secretReferencesOf(driversById, entry));
+        const references = [
+          ...targets.flatMap(([, entry]) => secretReferencesOf(driversById, entry)),
+          ...extraReferences,
+        ];
         // A failed refresh keeps known values available to later instance rebuilds.
         yield* resolver.read(references, { fresh: true });
       }
+      if (targets.length === 0) return [];
       const live = yield* Ref.get(entries);
       const rebuild = new Set<ProviderInstanceId>();
       const carried = new Map<ProviderInstanceId, InstanceSecrets>();
@@ -740,6 +746,7 @@ export const makeProviderInstanceRegistry = Effect.fn(
       reloadWhere(
         (rawInstanceId) => instanceId === undefined || rawInstanceId === instanceId,
         undefined,
+        instanceId === undefined,
       ).pipe(Effect.asVoid);
   const rebuild: ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutatorShape["rebuild"] = (
     instanceIds,
