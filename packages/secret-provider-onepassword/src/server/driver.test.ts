@@ -594,4 +594,24 @@ describe("1Password driver", () => {
       assert.strictEqual(op.invocations.length, 1);
     }).pipe(Effect.provide(op.layer));
   });
+
+  it.effect(
+    "short-circuits when op run exits with code 9 instead of cascading fallback prompts",
+    () => {
+      const op = fakeOp(() => ({
+        code: 9,
+        stderr: "",
+      }));
+      return Effect.gen(function* () {
+        const result = yield* driver.readWithDiagnostics!({ account }, [
+          "op-env://env-a/API_KEY",
+          "op://Private/OpenAI/credential",
+          "op://Private/GitLab/token",
+        ]);
+        assert.deepStrictEqual(result.values, [undefined, undefined, undefined]);
+        assert.match(result.error ?? "", /authorization failed/i);
+        assert.strictEqual(op.invocations.length, 1);
+      }).pipe(Effect.provide(op.layer));
+    },
+  );
 });

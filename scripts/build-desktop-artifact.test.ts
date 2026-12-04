@@ -1533,7 +1533,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
-  it.effect.each([102, 103])(
+  it.effect.each([WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT, WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT + 1])(
     "counts prepared cache files in the Windows %i-file boundary",
     (fileCount) =>
       Effect.scoped(
@@ -1556,15 +1556,15 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
             targetArch: "x64",
             appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
           });
-          if (fileCount === 102) {
+          if (fileCount === WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT) {
             const result = yield* validation;
-            assert.equal(result.fileCount, 102);
+            assert.equal(result.fileCount, WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT);
           } else {
             const error = yield* validation.pipe(Effect.flip);
             assert.instanceOf(error, WindowsPackagedPayloadValidationError);
             assert.equal(error.reason, "file-limit-exceeded");
-            assert.equal(error.fileCount, 103);
-            assert.equal(error.fileLimit, 102);
+            assert.equal(error.fileCount, WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT + 1);
+            assert.equal(error.fileLimit, WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT);
           }
         }),
       ).pipe(Effect.provideService(HostProcess.Platform, "linux")),
