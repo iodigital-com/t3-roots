@@ -1,5 +1,5 @@
 # Builds unsigned Windows x64 and ad-hoc signed macOS (arm64 + x64) installers into a draft fork release.
-# Dispatch from main with an existing release tag and a concise changelog.
+# Dispatch from release or dev with an existing release tag and a concise changelog.
 # Publishing the resulting draft is a separate manual decision.
 name: Roots release
 
@@ -33,7 +33,7 @@ env:
 
 jobs:
   cli:
-    if: github.repository == 'iodigital-com/t3-roots' && github.ref == 'refs/heads/main'
+    if: github.repository == 'iodigital-com/t3-roots' && (github.ref == 'refs/heads/release' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
@@ -131,7 +131,7 @@ jobs:
 
   windows:
     needs: cli
-    if: github.repository == 'iodigital-com/t3-roots' && github.ref == 'refs/heads/main'
+    if: github.repository == 'iodigital-com/t3-roots' && (github.ref == 'refs/heads/release' || github.ref == 'refs/heads/dev')
     runs-on: windows-2025
     timeout-minutes: 90
     env:
@@ -215,7 +215,7 @@ jobs:
 
   mac_arm64:
     needs: cli
-    if: github.repository == 'iodigital-com/t3-roots' && github.ref == 'refs/heads/main'
+    if: github.repository == 'iodigital-com/t3-roots' && (github.ref == 'refs/heads/release' || github.ref == 'refs/heads/dev')
     runs-on: macos-26
     timeout-minutes: 90
     env:
@@ -281,7 +281,7 @@ jobs:
 
   mac_x64:
     needs: cli
-    if: github.repository == 'iodigital-com/t3-roots' && github.ref == 'refs/heads/main'
+    if: github.repository == 'iodigital-com/t3-roots' && (github.ref == 'refs/heads/release' || github.ref == 'refs/heads/dev')
     runs-on: macos-26
     timeout-minutes: 90
     env:
@@ -349,7 +349,7 @@ jobs:
 
   release:
     needs: [cli, windows, mac_arm64, mac_x64]
-    if: github.repository == 'iodigital-com/t3-roots' && github.ref == 'refs/heads/main'
+    if: github.repository == 'iodigital-com/t3-roots' && (github.ref == 'refs/heads/release' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -411,7 +411,7 @@ jobs:
           name: T3 Roots ${{ inputs.tag }}
           body: ${{ inputs.changelog }}
           draft: true
-          prerelease: false
+          prerelease: ${{ github.ref == 'refs/heads/dev' }}
           make_latest: false
           files: release-assets/*
           fail_on_unmatched_files: true
